@@ -1,0 +1,55 @@
+version: 0.2
+
+env:
+  variables:
+    NODE_ENV: test
+
+phases:
+  install:
+    runtime-versions:
+      nodejs: 22
+    commands:
+      - echo "=== Installing backend and frontend dependencies ==="
+      - cd backend && npm ci
+      - cd ../frontend && npm ci
+      - cd ..
+      - command -v sam >/dev/null 2>&1 || pip install --quiet aws-sam-cli
+      - sam --version
+
+  pre_build:
+    commands:
+      - echo "=== Linting backend and frontend ==="
+      - cd backend && npm run lint
+      - cd ../frontend && npm run lint
+      - cd ..
+      - echo "=== Running unit tests ==="
+      - cd backend && npm test
+      - cd ../frontend && npm test
+      - cd ..
+      - echo "=== Validating SAM template ==="
+      - sam validate -t infrastructure/template.yaml --lint
+
+  build:
+    commands:
+      - echo "=== Building SAM application ==="
+      - sam build -t infrastructure/template.yaml --cached
+      - echo "=== Packaging SAM artifacts for Dev and Prod ==="
+      - >
+        sam package
+        --template-file .aws-sam/build/template.yaml
+        --s3-bucket "${ARTIFACT_BUCKET}"
+        --s3-prefix "sam-artifacts"
+        --output-template-file packaged-template.yaml
+      - echo "=== Building React production bundle check ==="
+      - cd frontend && npm run build && cd ..
+
+artifacts:
+  files:
+    - packaged-template.yaml
+    - infrastructure/params/dev.json
+    - infrastructure/params/prod.json
+    - buildspec-deploy-frontend.yml
+    - scripts/**/*
+    - tests/**/*
+    - frontend/**/*
+  discard-paths: no

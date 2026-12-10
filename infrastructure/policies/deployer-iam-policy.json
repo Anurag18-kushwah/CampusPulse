@@ -1,0 +1,65 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "CampusPulseCloudFormationAndSAM",
+      "Effect": "Allow",
+      "Action": [
+        "cloudformation:CreateChangeSet",
+        "cloudformation:CreateStack",
+        "cloudformation:DeleteChangeSet",
+        "cloudformation:DeleteStack",
+        "cloudformation:DescribeChangeSet",
+        "cloudformation:DescribeStackEvents",
+        "cloudformation:DescribeStackResources",
+        "cloudformation:DescribeStacks",
+        "cloudformation:ExecuteChangeSet",
+        "cloudformation:GetTemplate",
+        "cloudformation:GetTemplateSummary",
+        "cloudformation:ListStacks",
+        "cloudformation:ValidateTemplate"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "CampusPulseServerlessServices",
+      "Effect": "Allow",
+      "Action": [
+        "apigateway:*",
+        "cloudfront:*",
+        "cloudwatch:*",
+        "codebuild:*",
+        "codeconnections:*",
+        "codedeploy:*",
+        "codepipeline:*",
+        "cognito-idp:*",
+        "dynamodb:*",
+        "lambda:*",
+        "logs:*",
+        "s3:*",
+        "sns:*"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "CampusPulseIAMForSAMAndPipelineRoles",
+      "Effect": "Allow",
+      "Action": [
+        "iam:AttachRolePolicy",
+        "iam:CreateRole",
+        "iam:DeleteRole",
+        "iam:DeleteRolePolicy",
+        "iam:DetachRolePolicy",
+        "iam:GetRole",
+        "iam:GetRolePolicy",
+        "iam:ListAttachedUserPolicies",
+        "iam:ListGroupsForUser",
+        "iam:ListUserPolicies",
+        "iam:PassRole",
+        "iam:PutRolePolicy",
+        "iam:TagRole"
+      ],
+      "Resource": "*"
+    }
+  ]
+}

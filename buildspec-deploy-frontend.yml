@@ -1,0 +1,51 @@
+version: 0.2
+
+phases:
+  install:
+    runtime-versions:
+      nodejs: 22
+    commands:
+      - echo "=== Installing frontend dependencies for ${TARGET_ENV} ==="
+      - cd frontend && npm ci && cd ..
+
+  build:
+    commands:
+      - echo "=== Fetching CloudFormation outputs for stack ${STACK_NAME} ==="
+      - >
+        API_URL=$(aws cloudformation describe-stacks --stack-name "${STACK_NAME}"
+        --query "Stacks[0].Outputs[?OutputKey=='ApiUrl'].OutputValue" --output text)
+      - >
+        USER_POOL_ID=$(aws cloudformation describe-stacks --stack-name "${STACK_NAME}"
+        --query "Stacks[0].Outputs[?OutputKey=='UserPoolId'].OutputValue" --output text)
+      - >
+        CLIENT_ID=$(aws cloudformation describe-stacks --stack-name "${STACK_NAME}"
+        --query "Stacks[0].Outputs[?OutputKey=='UserPoolClientId'].OutputValue" --output text)
+      - >
+        BUCKET_NAME=$(aws cloudformation describe-stacks --stack-name "${STACK_NAME}"
+        --query "Stacks[0].Outputs[?OutputKey=='FrontendBucketName'].OutputValue" --output text)
+      - >
+        CF_DIST_ID=$(aws cloudformation describe-stacks --stack-name "${STACK_NAME}"
+        --query "Stacks[0].Outputs[?OutputKey=='CloudFrontDistributionId'].OutputValue" --output text)
+      - echo "VITE_API_BASE_URL=${API_URL}" > frontend/.env.production
+      - echo "VITE_AWS_REGION=${AWS_REGION}" >> frontend/.env.production
+      - echo "VITE_COGNITO_USER_POOL_ID=${USER_POOL_ID}" >> frontend/.env.production
+      - echo "VITE_COGNITO_USER_POOL_CLIENT_ID=${CLIENT_ID}" >> frontend/.env.production
+      - echo "VITE_ENVIRONMENT=${TARGET_ENV}" >> frontend/.env.production
+      - cd frontend && npm run build && cd ..
+      - echo "=== Uploading React dist/ to private S3 bucket ${BUCKET_NAME} ==="
+      - >
+        aws s3 sync frontend/dist "s3://${BUCKET_NAME}" --delete
+        --cache-control "public,max-age=31536000,immutable" --exclude "index.html"
+      - >
+        aws s3 cp frontend/dist/index.html "s3://${BUCKET_NAME}/index.html"
+        --cache-control "no-cache,no-store,must-revalidate"
+      - echo "=== Creating CloudFront invalidation for ${CF_DIST_ID} ==="
+      - aws cloudfront create-invalidation --distribution-id "${CF_DIST_ID}" --paths "/*"
+
+  post_build:
+    commands:
+      - echo "=== Verifying public API health and CloudFront endpoint ==="
+      - >
+        STATUS=$(curl -s -o /dev/null -w "%{http_code}" -X OPTIONS "${API_URL}/feedback")
+      - echo "API OPTIONS /feedback returned HTTP ${STATUS}"
+      - test "${STATUS}" = "200" || test "${STATUS}" = "204"

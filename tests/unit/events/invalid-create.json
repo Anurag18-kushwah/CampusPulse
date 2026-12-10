@@ -1,0 +1,7 @@
+{
+  "httpMethod": "POST",
+  "requestContext": {
+    "requestId": "sam-local-test-1"
+  },
+  "body": "{\"subject\":\"Cloud Computing\"}"
+}

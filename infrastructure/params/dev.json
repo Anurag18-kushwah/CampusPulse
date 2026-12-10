@@ -1,0 +1,18 @@
+[
+  {
+    "ParameterKey": "Environment",
+    "ParameterValue": "dev"
+  },
+  {
+    "ParameterKey": "DeploymentPreferenceType",
+    "ParameterValue": "AllAtOnce"
+  },
+  {
+    "ParameterKey": "LogRetentionDays",
+    "ParameterValue": "14"
+  },
+  {
+    "ParameterKey": "CorsAllowedOrigin",
+    "ParameterValue": "*"
+  }
+]
