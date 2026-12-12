@@ -17,12 +17,12 @@ SIMULATE_ROLLBACK="${SIMULATE_ROLLBACK:-false}"
 STABLE_VERSION=""
 CANDIDATE_VERSION=""
 PROMOTED="false"
-PAYLOAD_FILE="/tmp/campuspulse-canary-payload-$$.json"
-OUT_FILE="/tmp/campuspulse-canary-out-$$.json"
+PAYLOAD_JSON='{"httpMethod":"GET","requestContext":{"requestId":"custom-canary-check","authorizer":{"claims":{"sub":"canary-verifier","cognito:groups":"Admin"}}}}'
+OUT_FILE="campuspulse-canary-out-$$.json"
 
 cleanup() {
   local exit_code=$?
-  rm -f "$PAYLOAD_FILE" "$OUT_FILE"
+  rm -f "$OUT_FILE"
   if [[ "$PROMOTED" != "true" && -n "$STABLE_VERSION" ]]; then
     echo "=== SAFETY GUARD: Restoring ${FUNCTION_NAME}:${ALIAS_NAME} to 100% stable v${STABLE_VERSION} ==="
     aws lambda update-alias \
@@ -45,26 +45,41 @@ trap cleanup EXIT INT TERM
 
 echo "=== 1. Inspect Baseline Alias (${FUNCTION_NAME}:${ALIAS_NAME}) ==="
 BEFORE_ALIAS_JSON=$(aws lambda get-alias --function-name "$FUNCTION_NAME" --name "$ALIAS_NAME" --region "$AWS_REGION" --output json)
-STABLE_VERSION=$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["FunctionVersion"])' "$BEFORE_ALIAS_JSON")
+CURRENT_ALIAS_VERSION=$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["FunctionVersion"])' "$BEFORE_ALIAS_JSON")
 echo "Before Alias JSON: $BEFORE_ALIAS_JSON"
-echo "Stable Version: v${STABLE_VERSION}"
+echo "Current Alias Version: v${CURRENT_ALIAS_VERSION}"
 
 # Ensure clean 100% baseline before shifting
 aws lambda update-alias \
   --function-name "$FUNCTION_NAME" \
   --name "$ALIAS_NAME" \
-  --function-version "$STABLE_VERSION" \
+  --function-version "$CURRENT_ALIAS_VERSION" \
   --routing-config "AdditionalVersionWeights={}" \
   --region "$AWS_REGION" >/dev/null
 
-echo "=== 2. Publish Candidate Lambda Version ==="
+echo "=== 2. Publish / Resolve Candidate Lambda Version ==="
 CANDIDATE_JSON=$(aws lambda publish-version \
   --function-name "$FUNCTION_NAME" \
   --description "Custom weighted-alias canary candidate (90/10 verification)" \
   --region "$AWS_REGION" \
   --output json)
 CANDIDATE_VERSION=$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["Version"])' "$CANDIDATE_JSON")
-echo "Published Candidate Version: v${CANDIDATE_VERSION}"
+echo "Resolved Candidate Version: v${CANDIDATE_VERSION}"
+
+if [[ "$CANDIDATE_VERSION" == "$CURRENT_ALIAS_VERSION" ]]; then
+  VERSIONS_JSON=$(aws lambda list-versions-by-function --function-name "$FUNCTION_NAME" --region "$AWS_REGION" --query "Versions[].Version" --output json)
+  STABLE_VERSION=$(python3 -c '
+import json, sys
+cand = int(sys.argv[2])
+nums = sorted(int(v) for v in json.loads(sys.argv[1]) if v.isdigit() and int(v) < cand)
+if not nums:
+    raise SystemExit("No previous stable version available for weighted-alias split")
+print(nums[-1])
+' "$VERSIONS_JSON" "$CANDIDATE_VERSION")
+  echo "Latest code already published as v${CANDIDATE_VERSION}; testing 90/10 split against previous stable v${STABLE_VERSION}."
+else
+  STABLE_VERSION="$CURRENT_ALIAS_VERSION"
+fi
 
 echo "=== 3. Verify Candidate Version Configuration ==="
 CANDIDATE_CFG=$(aws lambda get-function-configuration \
@@ -75,9 +90,14 @@ CANDIDATE_CFG=$(aws lambda get-function-configuration \
 python3 -c '
 import json, sys
 cfg = json.loads(sys.argv[1])
-assert cfg["Runtime"] == "nodejs22.x", f"Unexpected runtime: {cfg[\"Runtime\"]}"
-assert cfg["State"] == "Active", f"Candidate not Active: {cfg[\"State\"]}"
-print(f"Verified v{cfg[\"Version\"]}: Runtime={cfg[\"Runtime\"]}, Memory={cfg[\"MemorySize\"]}MB, Timeout={cfg[\"Timeout\"]}s, State={cfg[\"State\"]}")
+rt = cfg["Runtime"]
+st = cfg["State"]
+ver = cfg["Version"]
+mem = cfg["MemorySize"]
+tmo = cfg["Timeout"]
+assert rt == "nodejs22.x", f"Unexpected runtime: {rt}"
+assert st == "Active", f"Candidate not Active: {st}"
+print(f"Verified v{ver}: Runtime={rt}, Memory={mem}MB, Timeout={tmo}s, State={st}")
 ' "$CANDIDATE_CFG"
 
 echo "=== 4. Shift ${CANARY_WEIGHT} (10%) Traffic to Candidate v${CANDIDATE_VERSION} / 90% Stable v${STABLE_VERSION} ==="
@@ -91,16 +111,12 @@ SHIFT_ALIAS_JSON=$(aws lambda update-alias \
 echo "During-Canary Alias JSON: $SHIFT_ALIAS_JSON"
 
 echo "=== 5. Execute ${SAMPLE_INVOCATIONS} Smoke Invocations Across ${FUNCTION_NAME}:${ALIAS_NAME} ==="
-cat <<'EOF' > "$PAYLOAD_FILE"
-{"httpMethod":"GET","requestContext":{"requestId":"custom-canary-check","authorizer":{"claims":{"sub":"canary-verifier","cognito:groups":"Admin"}}}}
-EOF
-
 INVOCATION_ERRORS=0
 declare -A VERSION_COUNTS=()
 for ((i=1; i<=SAMPLE_INVOCATIONS; i++)); do
   INV_META=$(aws lambda invoke \
     --function-name "${FUNCTION_NAME}:${ALIAS_NAME}" \
-    --payload "file://${PAYLOAD_FILE}" \
+    --payload "$PAYLOAD_JSON" \
     --cli-binary-format raw-in-base64-out \
     --region "$AWS_REGION" \
     "$OUT_FILE" \
@@ -144,7 +160,9 @@ BREACHED_ALARMS=$(python3 -c '
 import json, sys
 data = json.loads(sys.argv[1])
 for a in data.get("MetricAlarms", []):
-    print(f"Alarm {a[\"AlarmName\"]}: {a[\"StateValue\"]}", file=sys.stderr)
+    name = a["AlarmName"]
+    state = a["StateValue"]
+    print(f"Alarm {name}: {state}", file=sys.stderr)
 breached = [a["AlarmName"] for a in data.get("MetricAlarms", []) if a.get("StateValue") == "ALARM"]
 print(" ".join(breached))
 ' "$ALARMS_JSON")
@@ -166,9 +184,12 @@ if [[ -n "$BREACHED_ALARMS" ]] || [[ "$INVOCATION_ERRORS" -gt 0 ]]; then
   python3 -c '
 import json, sys
 a = json.loads(sys.argv[1])
-assert a["FunctionVersion"] == sys.argv[2], f"Expected v{sys.argv[2]}, got v{a[\"FunctionVersion\"]}"
-assert not a.get("RoutingConfig", {}).get("AdditionalVersionWeights"), f"Unexpected traffic split left: {a.get(\"RoutingConfig\")}"
-print(f"Verified 100% rollback to stable v{a[\"FunctionVersion\"]} (RoutingConfig cleared)")
+fv = a["FunctionVersion"]
+rc = a.get("RoutingConfig", {})
+weights = rc.get("AdditionalVersionWeights")
+assert fv == sys.argv[2], f"Expected v{sys.argv[2]}, got v{fv}"
+assert not weights, f"Unexpected traffic split left: {rc}"
+print(f"Verified 100% rollback to stable v{fv} (RoutingConfig cleared)")
 ' "$VERIFY_ROLLBACK" "$STABLE_VERSION"
 
   if [[ "$SIMULATE_ROLLBACK" == "true" ]]; then
