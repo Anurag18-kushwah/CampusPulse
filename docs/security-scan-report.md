@@ -11,7 +11,7 @@
 - **Command Executed:** `git grep -n -E "AKIA[0-9A-Z]{16}|ASIA[0-9A-Z]{16}|aws_secret_access_key|BEGIN (RSA )?PRIVATE KEY"`
 - **Result:** **0 matches** (`NO_SECRETS_FOUND`).
 - **Environment File Hygiene:** `.gitignore` ignores `.env`, `.env.local`, `.env.*` (with `!.env.example` and `!frontend/.env.example` exceptions). `frontend/.env.local` is untracked and never committed or packaged into CodeBuild `SourceArtifact`.
-- **GitHub Auth:** Uses AWS CodeConnections OAuth (`arn:aws:codeconnections:us-east-1:723237626872:connection/e593a685-cf41-4055-8ec6-ad083b244ba1`, status `AVAILABLE`) — zero GitHub Personal Access Tokens stored in code or CloudFormation.
+- **GitHub Auth:** Uses AWS CodeConnections OAuth (`arn:aws:codeconnections:us-east-1:723237626872:connection/377c22bd-5af9-448e-9aee-315658584757`, status `AVAILABLE`, replacing `e593a685-cf41-4055-8ec6-ad083b244ba1`) — zero GitHub Personal Access Tokens stored in code or CloudFormation.
 
 ---
 

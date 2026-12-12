@@ -103,9 +103,9 @@ sam build -t infrastructure/template.yaml
 
 - **Public HTTPS Frontend (AWS Amplify Hosting):** `https://main.daho2asq5lw8c.amplifyapp.com`
 - **Dev API Gateway Endpoint:** `https://dlrsvully7.execute-api.us-east-1.amazonaws.com/dev`
-- **CI/CD Pipeline:** `CampusPulse-CICD-Pipeline` (`campuspulse-pipeline` stack deployed; awaiting `git push origin main` approval to run `Source` -> `DeployDev` -> `IntegrationTest`)
+- **CI/CD Pipeline:** `CampusPulse-CICD-Pipeline` (v2, updated to `CampusPulse-GitHub-New` `377c22bd-5af9-448e-9aee-315658584757`; execution `e0fcd5ad-0035-4972-829f-77c10b27e37a` blocked at `Source` pending GitHub App repository access grant on private repo `Anurag18-kushwah/CampusPulse`)
 - [x] Student Feedback Submission & API Smoke Checks (`200` / `201` / `400` / `401`)
-- [x] Public HTTPS Frontend Live Browser Verification (`/`, `/feedback`, `/admin/login`)
+- [x] Public HTTPS Frontend Live Browser Verification (`/`, `/feedback`, `/admin/login`, `/admin/dashboard` redirect across desktop & mobile)
 - [x] Lambda `live` Alias 90%/10% Canary Traffic Shift & Alarm Rollback (`scripts/canary-traffic-shift-demo.ps1`)
-- [ ] CodePipeline End-to-End Execution (pending `git push origin main` approval)
+- [ ] CodePipeline End-to-End Execution (pending GitHub App access to private repo `Anurag18-kushwah/CampusPulse`)
 - [ ] Production Stack (`campuspulse-prod`) + CodeDeploy `Canary10Percent5Minutes` (pending user approval + AWS account CodeDeploy/CloudFront verification)

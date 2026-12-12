@@ -24,9 +24,10 @@
 3. **Pipeline-Created Resources (`campuspulse-pipeline`) — DEPLOYED**
    - `aws cloudformation deploy` created `CampusPulse-CICD-Pipeline`, 4 CodeBuild projects (`CampusPulse-BuildAndTest`, `CampusPulse-DeployDevFrontend`, `CampusPulse-IntegrationTest`, `CampusPulse-DeployProdFrontend`), `campuspulse-pipeline-artifacts-723237626872-us-east-1`, and `CampusPulse-Pipeline-Approvals`.
 
-4. **Pipeline Execution Status — AWAITING GITHUB PUSH**
-   - Initial execution `ee3e2db3-5968-415e-a759-bcd8b4010e6c` failed at `Source` with `[GitHub] No Branch [main] found for FullRepositoryName [Anurag18-kushwah/CampusPulse]` because `git ls-remote origin` confirmed the private GitHub repository currently has **0 pushed branches/commits**.
-   - Local Git credentials (`credential.helper=manager`) are verified (`GIT_LS_REMOTE_EXIT=0`), and CodeConnections (`e593a685-cf41-4055-8ec6-ad083b244ba1`) is `AVAILABLE`. Execution is paused solely for explicit user approval to push `main`.
+4. **Pipeline Execution Status — BLOCKED AT GITHUB APP REPO ACCESS**
+   - `CampusPulse-CICD-Pipeline` (v2) was updated to use `CampusPulse-GitHub-New` (`arn:aws:codeconnections:us-east-1:723237626872:connection/377c22bd-5af9-448e-9aee-315658584757`, status `AVAILABLE`) and `CampusPulse-CodePipeline-Role` (`CampusPulseCodePipelinePolicy`) was updated with `codeconnections:UseConnection` for the new ARN.
+   - `git ls-remote origin` confirms `refs/heads/main` (`c75a74398ebfbe29f75306e36a96c1b380f0cf31`) exists on `https://github.com/Anurag18-kushwah/CampusPulse.git`.
+   - Manual execution `e0fcd5ad-0035-4972-829f-77c10b27e37a` (pipeline v2) still failed at `Source` (`GitHubSource`) with `[GitHub] No Branch [main] found for FullRepositoryName [Anurag18-kushwah/CampusPulse]`, indicating the **AWS Connector for GitHub** app installation linked to `CampusPulse-GitHub-New` does not yet have repository access granted to the private repository `Anurag18-kushwah/CampusPulse` on GitHub.
 
 ---
 
@@ -38,7 +39,7 @@
 | **2. Infrastructure as Code (AWS SAM / CloudFormation)** | `infrastructure/template.yaml`, `infrastructure/template-backend.yaml`, `infrastructure/bootstrap-roles.yaml`, `infrastructure/pipeline.yaml` | `campuspulse-iam-bootstrap` (`UPDATE_COMPLETE`), `campuspulse-dev` (`CREATE_COMPLETE`), `campuspulse-pipeline` (`CREATE_COMPLETE`) | **Verified Live** |
 | **3. Lambda Aliases and Versions** | `AutoPublishAlias: live` in SAM templates | All 5 Dev Lambdas publish immutable versions (`2`, `3`) with `:live` alias | **Verified Live** |
 | **4. CodeDeploy Canary (`Canary10Percent5Minutes`)** | `DeploymentPreference` in `infrastructure/template.yaml` + `CampusPulse-CodeDeploy-Lambda-Role` | **BLOCKED** by AWS account `SubscriptionRequiredException`. Supplementary Lambda `:live` 90/10 traffic shift & rollback verified via `scripts/canary-traffic-shift-demo.ps1` | **Blocked by AWS (CodeDeploy)** |
-| **5. CodePipeline Automation & Traffic Shifting** | `infrastructure/pipeline.yaml`, `buildspec*.yml`, `CampusPulse-CodePipeline-Role`, `CampusPulse-CodeBuild-Role` | `CampusPulse-CICD-Pipeline` deployed; CodeConnection `AVAILABLE`; `Source` awaiting `git push -u origin main` approval | **Deployed / Awaiting Push** |
+| **5. CodePipeline Automation & Traffic Shifting** | `infrastructure/pipeline.yaml`, `buildspec*.yml`, `CampusPulse-CodePipeline-Role`, `CampusPulse-CodeBuild-Role` | `CampusPulse-CICD-Pipeline` (v2) updated to `CampusPulse-GitHub-New` (`377c22bd-5af9-448e-9aee-315658584757`); execution `e0fcd5ad` blocked at `Source` until GitHub App installation grants access to private repo `CampusPulse` | **Blocked (GitHub App Access)** |
 | **Supporting Tools (SAM CLI, Postman, Git)** | `docs/CampusPulse.postman_collection.json`, `infrastructure/samconfig.toml`, Git `main` | `sam validate --lint` passed; Postman collection & verification scripts ready | **Verified** |
 | **Public Frontend Hosting (Additional Req.)** | `frontend/` (React 19 + Vite 6 + Tailwind v4), `buildspec-deploy-frontend.yml` | CloudFront blocked (`AccessDenied: account verification`); **AWS Amplify Hosting** live at `https://main.daho2asq5lw8c.amplifyapp.com` | **Verified Live** |
 
@@ -51,13 +52,13 @@
 | 1 | **Problem Understanding & Architecture Design** | 8 | Serverless architecture, Well-Architected justification, Mermaid diagrams updated for Amplify + CloudFront fallback | `docs/architecture.md`, `docs/presentation.md` | **7 / 8** |
 | 2 | **Correct Implementation of AWS Services** | 12 | API Gateway, 5 Lambdas, DynamoDB (3 GSIs), Cognito, SNS, CloudWatch, CodePipeline, CodeBuild, Amplify working live; **deducted because mandatory CodeDeploy & optional CloudFront are blocked by AWS account verification** | Live API (`200/201/400/401`), Amplify (`200`), Lambda `:live` 90/10 supplementary test | **9 / 12** |
 | 3 | **Infrastructure as Code & Automation** | 10 | Modular CFN/SAM (`bootstrap-roles.yaml`, `template.yaml`, `template-backend.yaml`, `pipeline.yaml`, `params/*.json`, `samconfig.toml`) | All 3 stacks created via CFN/SAM; `sam validate --lint` passed | **9 / 10** |
-| 4 | **CI/CD Pipeline & Deployment Strategy** | 10 | 6-stage `CampusPulse-CICD-Pipeline` deployed, CodeConnections `AVAILABLE`, buildspecs fixed & validated, supplementary Lambda traffic shift & rollback verified; **deducted because pipeline awaits `git push` execution and CodeDeploy is blocked** | `campuspulse-pipeline` stack + `ee3e2db3` `Source` diagnostic + `scripts/canary-traffic-shift-demo.ps1` | **6 / 10** |
+| 4 | **CI/CD Pipeline & Deployment Strategy** | 10 | 6-stage `CampusPulse-CICD-Pipeline` (v2) configured with `CampusPulse-GitHub-New`, buildspecs & all local tests/SAM builds verified, supplementary Lambda traffic shift & rollback verified; **deducted because `Source` awaits GitHub App repository grant and CodeDeploy is blocked** | `campuspulse-pipeline` stack + `e0fcd5ad` `Source` diagnostic + `scripts/canary-traffic-shift-demo.ps1` | **6 / 10** |
 | 5 | **Security & DevSecOps Practices** | 8 | Permissions Boundary, 5 per-function Lambda roles, Cognito + Lambda RBAC, Zod sanitization, SHA-256 anonymization, SSE, OAuth CodeConnections, secret scan & `npm audit` | `0` secrets found, `0` critical runtime CVEs, `401` on unauth routes | **7 / 8** |
 | 6 | **Monitoring, Logging & Reliability** | 7 | `CampusPulse-dev` dashboard, 8 CloudWatch alarms, structured redacted JSON logs (14/30d retention), X-Ray tracing, SNS `CampusPulse-Alerts-dev`, alarm `ALARM` -> rollback -> `OK` verified | `aws cloudwatch describe-alarms` verified | **6 / 7** |
 | 7 | **Cost Awareness & Resource Hygiene** | 3 | Pay-per-request DynamoDB, zero NAT/EC2/RDS, log retention, 30-day S3 lifecycle, documented cleanup plan | `docs/cost-guide.md` (`~$0.00-$1.50/mo`) | **3 / 3** |
-| 8 | **Documentation & Version Control** | 5 | Comprehensive `README.md`, `docs/*`, Postman collection, clean `.gitignore`; minor deduction pending commit & push | `docs/CampusPulse.postman_collection.json`, `git status` | **4 / 5** |
-| 9 | **Demonstration & Viva** | 7 | Live Amplify HTTPS portal, live dev API, 32 viva Q&As, demo script, traffic-shift & verification scripts ready | `docs/demo-script.md`, `docs/viva-questions.md` | **6 / 7** |
-| | **TOTAL** | **70** | | | **57 / 70** |
+| 8 | **Documentation & Version Control** | 5 | Comprehensive `README.md`, `docs/*`, Postman collection, clean `.gitignore`, `main` pushed (`c75a743`) | `docs/CampusPulse.postman_collection.json`, `git ls-remote origin` | **5 / 5** |
+| 9 | **Demonstration & Viva** | 7 | Live Amplify HTTPS portal (desktop & mobile verified), live dev API, 32 viva Q&As, demo script, traffic-shift & verification scripts ready | `docs/demo-script.md`, `docs/viva-questions.md` | **6 / 7** |
+| | **TOTAL** | **70** | | | **58 / 70** |
 
 ---
 

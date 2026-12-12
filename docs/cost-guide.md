@@ -11,7 +11,7 @@
 | Resource | Configuration | AWS Free Tier (12-Month / Always Free) | Estimated Monthly Cost (College Demo Traffic) |
 |---|---|---|---|
 | **AWS Lambda** (x5 functions per env) | Node.js 22.x, 256 MB, `live` alias | **Always Free:** 1M requests + 400,000 GB-sec/month | **\$0.00** |
-| **Amazon DynamoDB** (`FeedbackTable`) | `PAY_PER_REQUEST`, 3 GSIs, SSE | **Always Free:** 25 GB storage + 25 WCU/RCU equivalent (on-demand free tier covers ~200M requests? Note: On-Demand pays \$1.25/million WRU, \$0.25/million RRU â€” 1,000 demo requests < \$0.01) | **\$0.00 â€“ \$0.05** |
+| **Amazon DynamoDB** (`FeedbackTable`) | `PAY_PER_REQUEST`, 3 GSIs, SSE | **Always Free:** 25 GB storage + 25 WCU/RCU equivalent (for provisioned); On-Demand pays \$1.25/million WRUs and \$0.25/million RRUs — 1,000 demo requests < \$0.01 | **\$0.00 – \$0.05** |
 | **Amazon API Gateway** (REST API) | Regional REST API, 1 stage per env | 1M API calls/month for first 12 months; then \$3.50/million | **\$0.00** (or < \$0.01 post-free-tier) |
 | **Amazon Cognito** (`UserPool`) | Standard tier, < 50 admins | **Always Free:** 10,000 MAUs (Essentials/Lite) | **\$0.00** |
 | **Amazon S3** (Frontend + Pipeline Artifacts) | Private buckets, 30-day artifact lifecycle | 5 GB standard storage (12 months); then \$0.023/GB | **\$0.00 â€“ \$0.05** |

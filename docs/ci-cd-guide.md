@@ -18,9 +18,9 @@ flowchart LR
 
 ## 2. GitHub & AWS CodeConnections Setup
 
-1. Create a GitHub repository (`Anurag-kushwah/CampusPulse`) and push local commits:
+1. Create a GitHub repository (`Anurag18-kushwah/CampusPulse`) and push local commits:
    ```powershell
-   git remote add origin https://github.com/Anurag-kushwah/CampusPulse.git
+   git remote add origin https://github.com/Anurag18-kushwah/CampusPulse.git
    git push -u origin main
    ```
 2. In the **AWS Console -> Developer Tools -> Connections**, create a **GitHub** connection using the OAuth GitHub App flow (never paste PATs into source code).
@@ -32,7 +32,7 @@ flowchart LR
      --template-file infrastructure/pipeline.yaml `
      --stack-name campuspulse-pipeline `
      --parameter-overrides `
-       GitHubOwner=Anurag-kushwah `
+       GitHubOwner=Anurag18-kushwah `
        GitHubRepo=CampusPulse `
        GitHubBranch=main `
        CodeConnectionArn=<YOUR_CONNECTION_ARN> `
@@ -50,7 +50,7 @@ flowchart LR
   - `sam validate --lint` and `sam build`
   - `sam package` uploads Lambda deployment ZIPs to the pipeline artifact S3 bucket and emits `packaged-template.yaml`
   - Verifies `frontend` `npm run build` succeeds
-- **Stage 3 (`DeployDev`)**: Deploys `campuspulse-dev` via CloudFormation (`infrastructure/params/dev-pipeline.json`), then runs `buildspec-deploy-frontend.yml` to build the dev React bundle with dev outputs, sync to S3, and invalidate CloudFront.
-- **Stage 4 (`IntegrationTest`)**: CodeBuild runs `buildspec-integration-test.yml` against the live `campuspulse-dev` stack (`GET` CloudFront `200`, `OPTIONS /feedback` CORS, `POST /feedback` `201`, invalid payload `400`, unauthorized `GET /feedback` and `GET /analytics` `401`).
+- **Stage 3 (`DeployDev`)**: Deploys backend SAM stack `campuspulse-dev` via CloudFormation (`infrastructure/params/dev-pipeline.json`, `packaged-template.yaml`). Dev frontend is hosted on AWS Amplify Hosting (`daho2asq5lw8c`), with `buildspec-deploy-frontend.yml` available for automated Amplify builds/publishes.
+- **Stage 4 (`IntegrationTest`)**: CodeBuild runs `buildspec-integration-test.yml` against the live `campuspulse-dev` stack (`GET` Amplify `/` and `/feedback` `200`, `OPTIONS /feedback` CORS, `POST /feedback` `201`, invalid payload `400`, unauthorized `GET /feedback` and `GET /analytics` `401`).
 - **Stage 5 (`ProductionApproval`)**: Pauses for manual human sign-off and sends an SNS approval email.
 - **Stage 6 (`DeployProd`)**: Uses `CHANGE_SET_REPLACE` + `CHANGE_SET_EXECUTE` on `campuspulse-prod` (`infrastructure/params/prod-pipeline.json`), triggering CodeDeploy `Canary10Percent5Minutes` across all 5 Lambda `live` aliases, then publishes the production React bundle to the prod CloudFront distribution.
