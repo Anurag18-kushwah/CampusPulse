@@ -36,3 +36,13 @@ Thumbs.db
 .vscode/
 .idea/
 *.swp
+
+# All environment files except safe example templates
+.env.*
+!.env.example
+frontend/.env.*
+!frontend/.env.example
+
+# Backups & temporary verification outputs
+*.backup
+create_resp.json

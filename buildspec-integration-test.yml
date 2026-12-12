@@ -1,0 +1,57 @@
+version: 0.2
+
+phases:
+  build:
+    commands:
+      - echo "=== Fetching CloudFormation outputs for stack ${STACK_NAME} ==="
+      - >
+        API_URL=$(aws cloudformation describe-stacks --stack-name "${STACK_NAME}"
+        --query "Stacks[0].Outputs[?OutputKey=='ApiUrl'].OutputValue" --output text)
+      - echo "API_URL=${API_URL}"
+      - test -n "${API_URL}" && test "${API_URL}" != "None"
+
+      - >
+        if [ -n "${AMPLIFY_APP_ID}" ]; then
+          DOMAIN=$(aws amplify get-app --app-id "${AMPLIFY_APP_ID}" --query "app.defaultDomain" --output text)
+          FRONTEND_URL="https://main.${DOMAIN}"
+          echo "=== 1. Verifying Amplify HTTPS Frontend (${FRONTEND_URL}) ==="
+          FE_STATUS=$(curl -s -o /dev/null -w "%{http_code}" "${FRONTEND_URL}/")
+          echo "Amplify GET / returned HTTP ${FE_STATUS}"
+          test "${FE_STATUS}" = "200"
+          SPA_STATUS=$(curl -s -o /dev/null -w "%{http_code}" "${FRONTEND_URL}/feedback")
+          echo "Amplify SPA GET /feedback returned HTTP ${SPA_STATUS}"
+          test "${SPA_STATUS}" = "200"
+        fi
+
+      - echo "=== 2. Verifying CORS OPTIONS /feedback ==="
+      - CORS_STATUS=$(curl -s -o /dev/null -w "%{http_code}" -X OPTIONS "${API_URL}/feedback")
+      - echo "API OPTIONS /feedback returned HTTP ${CORS_STATUS}"
+      - test "${CORS_STATUS}" = "200" || test "${CORS_STATUS}" = "204"
+
+      - echo "=== 3. Verifying Public POST /feedback (201) ==="
+      - >
+        CREATE_STATUS=$(curl -s -o create_resp.json -w "%{http_code}" -X POST "${API_URL}/feedback"
+        -H "Content-Type: application/json"
+        -d '{"subject":"Cloud Computing & DevOps","faculty":"Dr. Ananya Sharma","rating":5,"comments":"Automated CodePipeline integration verification check."}')
+      - cat create_resp.json
+      - echo ""
+      - echo "POST /feedback returned HTTP ${CREATE_STATUS}"
+      - test "${CREATE_STATUS}" = "201"
+
+      - echo "=== 4. Verifying Invalid Payload Rejection (400) ==="
+      - >
+        INVALID_STATUS=$(curl -s -o /dev/null -w "%{http_code}" -X POST "${API_URL}/feedback"
+        -H "Content-Type: application/json"
+        -d '{"subject":"A","rating":9,"comments":"x"}')
+      - echo "Invalid POST /feedback returned HTTP ${INVALID_STATUS}"
+      - test "${INVALID_STATUS}" = "400"
+
+      - echo "=== 5. Verifying Unauthorized Admin Endpoints Return 401 ==="
+      - GET_FB_STATUS=$(curl -s -o /dev/null -w "%{http_code}" "${API_URL}/feedback")
+      - echo "Unauthenticated GET /feedback returned HTTP ${GET_FB_STATUS}"
+      - test "${GET_FB_STATUS}" = "401"
+      - GET_AN_STATUS=$(curl -s -o /dev/null -w "%{http_code}" "${API_URL}/analytics")
+      - echo "Unauthenticated GET /analytics returned HTTP ${GET_AN_STATUS}"
+      - test "${GET_AN_STATUS}" = "401"
+
+      - echo "=== All DEV Live Integration Checks Passed ==="

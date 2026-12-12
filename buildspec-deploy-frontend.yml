@@ -10,6 +10,11 @@ phases:
 
   build:
     commands:
+      - >
+        if [ -z "${AMPLIFY_APP_ID}" ]; then
+          echo "AMPLIFY_APP_ID not set for ${TARGET_ENV}; skipping Amplify frontend publish."
+          exit 0
+        fi
       - echo "=== Fetching CloudFormation outputs for stack ${STACK_NAME} ==="
       - >
         API_URL=$(aws cloudformation describe-stacks --stack-name "${STACK_NAME}"
@@ -20,32 +25,45 @@ phases:
       - >
         CLIENT_ID=$(aws cloudformation describe-stacks --stack-name "${STACK_NAME}"
         --query "Stacks[0].Outputs[?OutputKey=='UserPoolClientId'].OutputValue" --output text)
-      - >
-        BUCKET_NAME=$(aws cloudformation describe-stacks --stack-name "${STACK_NAME}"
-        --query "Stacks[0].Outputs[?OutputKey=='FrontendBucketName'].OutputValue" --output text)
-      - >
-        CF_DIST_ID=$(aws cloudformation describe-stacks --stack-name "${STACK_NAME}"
-        --query "Stacks[0].Outputs[?OutputKey=='CloudFrontDistributionId'].OutputValue" --output text)
       - echo "VITE_API_BASE_URL=${API_URL}" > frontend/.env.production
       - echo "VITE_AWS_REGION=${AWS_REGION}" >> frontend/.env.production
       - echo "VITE_COGNITO_USER_POOL_ID=${USER_POOL_ID}" >> frontend/.env.production
       - echo "VITE_COGNITO_USER_POOL_CLIENT_ID=${CLIENT_ID}" >> frontend/.env.production
       - echo "VITE_ENVIRONMENT=${TARGET_ENV}" >> frontend/.env.production
       - cd frontend && npm run build && cd ..
-      - echo "=== Uploading React dist/ to private S3 bucket ${BUCKET_NAME} ==="
+      - echo "=== Packaging frontend/dist for AWS Amplify Hosting (${AMPLIFY_APP_ID}) ==="
+      - cd frontend/dist && zip -r ../../dist.zip . && cd ../..
       - >
-        aws s3 sync frontend/dist "s3://${BUCKET_NAME}" --delete
-        --cache-control "public,max-age=31536000,immutable" --exclude "index.html"
+        DEP_JSON=$(aws amplify create-deployment
+        --app-id "${AMPLIFY_APP_ID}"
+        --branch-name main
+        --output json)
+      - JOB_ID=$(python3 -c "import json,sys; d=json.loads(sys.argv[1]); print(d['jobId'])" "${DEP_JSON}")
+      - UPLOAD_URL=$(python3 -c "import json,sys; d=json.loads(sys.argv[1]); print(d['zipUploadUrl'])" "${DEP_JSON}")
+      - curl -fsS -T dist.zip "${UPLOAD_URL}"
       - >
-        aws s3 cp frontend/dist/index.html "s3://${BUCKET_NAME}/index.html"
-        --cache-control "no-cache,no-store,must-revalidate"
-      - echo "=== Creating CloudFront invalidation for ${CF_DIST_ID} ==="
-      - aws cloudfront create-invalidation --distribution-id "${CF_DIST_ID}" --paths "/*"
+        aws amplify start-deployment
+        --app-id "${AMPLIFY_APP_ID}"
+        --branch-name main
+        --job-id "${JOB_ID}"
+      - echo "=== Waiting for Amplify deployment job ${JOB_ID} ==="
+      - >
+        for i in $(seq 1 30); do
+          STATUS=$(aws amplify get-job --app-id "${AMPLIFY_APP_ID}" --branch-name main --job-id "${JOB_ID}" --query "job.summary.status" --output text)
+          echo "Amplify job ${JOB_ID} status: ${STATUS}"
+          if [ "${STATUS}" = "SUCCEED" ]; then break; fi
+          if [ "${STATUS}" = "FAILED" ] || [ "${STATUS}" = "CANCELLED" ]; then exit 1; fi
+          sleep 5
+        done
+      - test "${STATUS}" = "SUCCEED"
 
   post_build:
     commands:
-      - echo "=== Verifying public API health and CloudFront endpoint ==="
       - >
-        STATUS=$(curl -s -o /dev/null -w "%{http_code}" -X OPTIONS "${API_URL}/feedback")
-      - echo "API OPTIONS /feedback returned HTTP ${STATUS}"
-      - test "${STATUS}" = "200" || test "${STATUS}" = "204"
+        if [ -n "${AMPLIFY_APP_ID}" ]; then
+          DOMAIN=$(aws amplify get-app --app-id "${AMPLIFY_APP_ID}" --query "app.defaultDomain" --output text)
+          echo "Live Amplify Frontend URL: https://main.${DOMAIN}"
+          HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" "https://main.${DOMAIN}/")
+          echo "Amplify GET / returned HTTP ${HTTP_CODE}"
+          test "${HTTP_CODE}" = "200"
+        fi

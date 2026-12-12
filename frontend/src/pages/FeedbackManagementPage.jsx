@@ -87,6 +87,18 @@ export default function FeedbackManagementPage() {
   async function handleSaveEdit(e) {
     e.preventDefault();
     if (!editItem) return;
+    if (editForm.subject.trim().length < 2) {
+      addToast("Subject must be at least 2 characters.", "error");
+      return;
+    }
+    if (editForm.faculty.trim().length < 2) {
+      addToast("Faculty must be at least 2 characters.", "error");
+      return;
+    }
+    if (Number(editForm.rating) < 1 || Number(editForm.rating) > 5) {
+      addToast("Rating must be between 1 and 5.", "error");
+      return;
+    }
     if (editForm.comments.trim().length < 5) {
       addToast("Comments must be at least 5 characters.", "error");
       return;
@@ -178,6 +190,8 @@ export default function FeedbackManagementPage() {
               {s}
             </option>
           ))}
+          <option value="Campus Library & Labs">Campus Library &amp; Labs</option>
+          <option value="Hostel & Cafeteria Facilities">Hostel &amp; Cafeteria Facilities</option>
         </select>
 
         <select
@@ -192,6 +206,7 @@ export default function FeedbackManagementPage() {
               {f}
             </option>
           ))}
+          <option value="Campus Administration">Campus Administration</option>
         </select>
 
         <div className="flex gap-2">
@@ -221,9 +236,19 @@ export default function FeedbackManagementPage() {
       </div>
 
       {error && (
-        <div className="flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
-          <AlertCircle className="h-4 w-4 shrink-0" />
-          <span>{error}</span>
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="h-4 w-4 shrink-0" />
+            <span>{error}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => fetchFeedback(false, null)}
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-700"
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+            Retry
+          </button>
         </div>
       )}
 

@@ -1,0 +1,152 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "ReadOnlyListAPIsRequiringStar",
+      "Effect": "Allow",
+      "Action": [
+        "sts:GetCallerIdentity",
+        "cloudformation:ListStacks",
+        "s3:ListAllMyBuckets",
+        "lambda:ListFunctions",
+        "dynamodb:ListTables",
+        "cognito-idp:ListUserPools",
+        "codepipeline:ListPipelines",
+        "codeconnections:ListConnections",
+        "codedeploy:ListApplications",
+        "cloudwatch:DescribeAlarms",
+        "logs:DescribeLogGroups"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "ReadOnlyIAMIdentityAndCampusPulseRoles",
+      "Effect": "Allow",
+      "Action": [
+        "iam:ListAttachedUserPolicies",
+        "iam:ListUserPolicies",
+        "iam:ListGroupsForUser"
+      ],
+      "Resource": "arn:aws:iam::723237626872:user/CampusPulse-Admin"
+    },
+    {
+      "Sid": "ReadOnlyCampusPulseRoleInspection",
+      "Effect": "Allow",
+      "Action": [
+        "iam:GetRole",
+        "iam:GetRolePolicy",
+        "iam:ListRolePolicies",
+        "iam:ListAttachedRolePolicies"
+      ],
+      "Resource": [
+        "arn:aws:iam::723237626872:role/CampusPulse-*",
+        "arn:aws:iam::723237626872:role/campuspulse-dev-*",
+        "arn:aws:iam::723237626872:role/campuspulse-prod-*"
+      ]
+    },
+    {
+      "Sid": "ReadOnlyCampusPulseStacks",
+      "Effect": "Allow",
+      "Action": [
+        "cloudformation:DescribeStacks",
+        "cloudformation:DescribeStackEvents",
+        "cloudformation:DescribeStackResource",
+        "cloudformation:DescribeStackResources",
+        "cloudformation:DescribeChangeSet",
+        "cloudformation:ListChangeSets",
+        "cloudformation:GetTemplate"
+      ],
+      "Resource": [
+        "arn:aws:cloudformation:us-east-1:723237626872:stack/campuspulse-dev/*",
+        "arn:aws:cloudformation:us-east-1:723237626872:stack/campuspulse-prod/*",
+        "arn:aws:cloudformation:us-east-1:723237626872:stack/campuspulse-pipeline/*",
+        "arn:aws:cloudformation:us-east-1:723237626872:stack/aws-sam-cli-managed-default/*"
+      ]
+    },
+    {
+      "Sid": "ReadOnlyCampusPulseComputeAndCanary",
+      "Effect": "Allow",
+      "Action": [
+        "lambda:GetFunction",
+        "lambda:GetFunctionConfiguration",
+        "lambda:GetAlias",
+        "lambda:ListVersionsByFunction",
+        "lambda:GetPolicy"
+      ],
+      "Resource": "arn:aws:lambda:us-east-1:723237626872:function:CampusPulse-*"
+    },
+    {
+      "Sid": "ReadOnlyCampusPulseCodeDeploy",
+      "Effect": "Allow",
+      "Action": [
+        "codedeploy:GetApplication",
+        "codedeploy:GetDeploymentGroup",
+        "codedeploy:ListDeployments",
+        "codedeploy:GetDeployment"
+      ],
+      "Resource": [
+        "arn:aws:codedeploy:us-east-1:723237626872:application:campuspulse-*",
+        "arn:aws:codedeploy:us-east-1:723237626872:deploymentgroup:campuspulse-*/*"
+      ]
+    },
+    {
+      "Sid": "ReadOnlyCampusPulsePipelineAndConnections",
+      "Effect": "Allow",
+      "Action": [
+        "codepipeline:GetPipeline",
+        "codepipeline:GetPipelineState"
+      ],
+      "Resource": "arn:aws:codepipeline:us-east-1:723237626872:CampusPulse-CICD-Pipeline"
+    },
+    {
+      "Sid": "ReadOnlyCampusPulseCodeConnections",
+      "Effect": "Allow",
+      "Action": [
+        "codeconnections:GetConnection"
+      ],
+      "Resource": "arn:aws:codeconnections:us-east-1:723237626872:connection/*"
+    },
+    {
+      "Sid": "ReadOnlyCampusPulseDashboards",
+      "Effect": "Allow",
+      "Action": [
+        "cloudwatch:GetDashboard"
+      ],
+      "Resource": "arn:aws:cloudwatch::723237626872:dashboard/CampusPulse-*"
+    },
+    {
+      "Sid": "ReadOnlyCampusPulseStorageAndIdentityMetadata",
+      "Effect": "Allow",
+      "Action": [
+        "dynamodb:DescribeTable",
+        "dynamodb:DescribeContinuousBackups"
+      ],
+      "Resource": "arn:aws:dynamodb:us-east-1:723237626872:table/CampusPulse-Feedback-*"
+    },
+    {
+      "Sid": "ReadOnlyCognitoUserPoolMetadata",
+      "Effect": "Allow",
+      "Action": [
+        "cognito-idp:DescribeUserPool",
+        "cognito-idp:DescribeUserPoolClient",
+        "cognito-idp:GetGroup",
+        "cognito-idp:AdminGetUser"
+      ],
+      "Resource": "arn:aws:cognito-idp:us-east-1:723237626872:userpool/*"
+    },
+    {
+      "Sid": "ReadOnlyS3BucketMetadata",
+      "Effect": "Allow",
+      "Action": [
+        "s3:ListBucket",
+        "s3:GetBucketLocation",
+        "s3:GetBucketPolicy"
+      ],
+      "Resource": [
+        "arn:aws:s3:::campuspulse-frontend-dev-723237626872-us-east-1",
+        "arn:aws:s3:::campuspulse-frontend-prod-723237626872-us-east-1",
+        "arn:aws:s3:::campuspulse-pipeline-artifacts-723237626872-us-east-1"
+      ]
+    }
+  ]
+}

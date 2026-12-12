@@ -3,20 +3,34 @@ version = 0.1
 [default.global.parameters]
 stack_name = "campuspulse-dev"
 region = "us-east-1"
-capabilities = "CAPABILITY_IAM CAPABILITY_NAMED_IAM"
+capabilities = "CAPABILITY_AUTO_EXPAND"
 
 [dev.deploy.parameters]
 stack_name = "campuspulse-dev"
 s3_prefix = "campuspulse-dev"
+resolve_s3 = true
 region = "us-east-1"
 confirm_changeset = true
-capabilities = "CAPABILITY_IAM CAPABILITY_NAMED_IAM"
+capabilities = "CAPABILITY_AUTO_EXPAND"
+role_arn = "arn:aws:iam::723237626872:role/CampusPulse-CloudFormation-DeployRole"
 parameter_overrides = "Environment=dev DeploymentPreferenceType=AllAtOnce LogRetentionDays=14 CorsAllowedOrigin=*"
 
 [prod.deploy.parameters]
 stack_name = "campuspulse-prod"
 s3_prefix = "campuspulse-prod"
+resolve_s3 = true
 region = "us-east-1"
 confirm_changeset = true
-capabilities = "CAPABILITY_IAM CAPABILITY_NAMED_IAM"
+capabilities = "CAPABILITY_AUTO_EXPAND"
+role_arn = "arn:aws:iam::723237626872:role/CampusPulse-CloudFormation-DeployRole"
 parameter_overrides = "Environment=prod DeploymentPreferenceType=Canary10Percent5Minutes LogRetentionDays=30 CorsAllowedOrigin=*"
+
+[dev-backend.deploy.parameters]
+stack_name = "campuspulse-dev"
+s3_prefix = "campuspulse-dev"
+resolve_s3 = true
+region = "us-east-1"
+confirm_changeset = true
+capabilities = "CAPABILITY_AUTO_EXPAND"
+role_arn = "arn:aws:iam::723237626872:role/CampusPulse-CloudFormation-DeployRole"
+parameter_overrides = "Environment=dev LogRetentionDays=14 CorsAllowedOrigin=*"

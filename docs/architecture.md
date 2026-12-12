@@ -18,9 +18,9 @@ College departments often collect student feedback via disconnected paper forms 
 
 ```mermaid
 flowchart LR
-    Student[Student Browser] -->|HTTPS| CF[Amazon CloudFront + OAC]
-    Admin[Admin Browser] -->|HTTPS| CF
-    CF -->|Static React SPA| S3[(Private S3 Frontend Bucket)]
+    Student[Student Browser] -->|HTTPS| Amp[AWS Amplify Hosting<br/>Active Public Frontend]
+    Admin[Admin Browser] -->|HTTPS| Amp
+    CF[CloudFront + Private S3 OAC<br/>Defined in template.yaml - Pending AWS Account Verification] -.->|Alternate CDN| S3[(Private S3 Bucket)]
 
     Admin -->|Auth / SRP / JWT| Cognito[Amazon Cognito User Pool + Admin Group]
 
@@ -36,13 +36,46 @@ flowchart LR
 
     L1 & L2 & L3 & L4 & L5 --> DDB[(Amazon DynamoDB + 3 GSIs)]
     L1 & L2 & L3 & L4 & L5 --> CW[Amazon CloudWatch Logs, Metrics & Alarms]
-    CW -->|Alarm / Canary Failure| CD[AWS CodeDeploy]
+    CW -->|Alarm / Canary Failure| CD[AWS CodeDeploy / Lambda Alias Weighted Routing]
     CW -->|Alert| SNS[Amazon SNS Topic]
 ```
 
 ---
 
-## 3. Application Data Flow
+## 3. Data Flow Diagram
+
+```mermaid
+sequenceDiagram
+    actor Student
+    actor Admin
+    participant CF as CloudFront + S3 (React SPA)
+    participant Cog as Amazon Cognito
+    participant API as API Gateway REST API
+    participant Lam as AWS Lambda (live Alias)
+    participant DDB as DynamoDB + 3 GSIs
+
+    Student->>CF: Open HTTPS /feedback
+    CF-->>Student: Serve React SPA
+    Student->>API: POST /feedback (JSON payload)
+    API->>Lam: Invoke CreateFeedbackFunction:live
+    Lam->>Lam: Zod validation, sanitizeText, SHA-256 studentId
+    Lam->>DDB: PutItem (Condition: attribute_not_exists)
+    DDB-->>Lam: 201 Created
+    Lam-->>Student: Return sanitized feedbackId
+
+    Admin->>CF: Open HTTPS /admin/login
+    Admin->>Cog: SRP Sign-In (Amplify Auth)
+    Cog-->>Admin: JWT ID Token (cognito:groups: ["Admin"])
+    Admin->>API: GET /feedback or GET /analytics + Bearer JWT
+    API->>Cog: Validate JWT signature & expiry
+    API->>Lam: Invoke GetFeedback / GetAnalytics:live
+    Lam->>Lam: authorizeAdmin() verifies "Admin" group
+    Lam->>DDB: Query GSI (Entity/Subject/FacultyCreatedAtIndex)
+    DDB-->>Lam: Paginated items / projected analytics
+    Lam-->>Admin: 200 OK JSON response
+```
+
+## 4. Application Data Flow Details
 
 ### Student Feedback Submission Flow
 1. Student opens CloudFront URL and navigates to `/feedback`.
@@ -61,12 +94,12 @@ flowchart LR
 
 ---
 
-## 4. AWS Services & Responsibilities
+## 5. AWS Services & Responsibilities
 
 | AWS Service | Purpose in CampusPulse | Security / Cost Control |
 |---|---|---|
-| **Amazon S3** | Hosts production React `dist/` assets | All public access blocked; accessible only via CloudFront OAC |
-| **Amazon CloudFront** | Global HTTPS CDN + SPA routing (`403`/`404` -> `/index.html`) | `PriceClass_100` (lowest cost); `CachingOptimized` |
+| **AWS Amplify Hosting** | Active public HTTPS React SPA hosting (`https://main.daho2asq5lw8c.amplifyapp.com`) | Built-in SPA 200 rewrite; zero CloudFront account blocker |
+| **Amazon S3 + CloudFront OAC** | Optional edge hosting defined in `infrastructure/template.yaml` | Blocked in account `723237626872` until CloudFront verification |
 | **Amazon API Gateway** | REST API endpoints (`POST/GET/PUT/DELETE /feedback`, `GET /analytics`) | Cognito Authorizer + stage throttling (25 RPS / 50 burst) |
 | **AWS Lambda** | 5 single-purpose Node.js 22.x functions | 256 MB memory, `live` alias, least-privilege IAM per function |
 | **Amazon DynamoDB** | Feedback storage with 3 GSIs | `PAY_PER_REQUEST` billing, SSE encryption, PITR in prod |

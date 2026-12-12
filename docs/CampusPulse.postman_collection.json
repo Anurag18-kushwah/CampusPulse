@@ -1,0 +1,364 @@
+{
+  "info": {
+    "name": "CampusPulse Serverless Student Feedback API (UC06)",
+    "_postman_id": "a7c9e240-6b4d-4d6e-9c83-2638d7e0c006",
+    "description": "Official UC06 Postman collection for CampusPulse Serverless REST API (API Gateway + 5 AWS Lambda Functions + DynamoDB + Cognito Admin RBAC).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "https://dlrsvully7.execute-api.us-east-1.amazonaws.com/dev",
+      "type": "string"
+    },
+    {
+      "key": "idToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "feedbackId",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Public Endpoints",
+      "item": [
+        {
+          "name": "CORS Preflight - OPTIONS /feedback",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('CORS OPTIONS returns 200 or 204', function () {",
+                  "    pm.expect(pm.response.code).to.be.oneOf([200, 204]);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "OPTIONS",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/feedback",
+              "host": ["{{baseUrl}}"],
+              "path": ["feedback"]
+            }
+          }
+        },
+        {
+          "name": "Create Student Feedback - POST /feedback (201)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 201', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "const body = pm.response.json();",
+                  "pm.test('Returns feedbackId and omits studentId', function () {",
+                  "    pm.expect(body.feedback.feedbackId).to.be.a('string');",
+                  "    pm.expect(body.feedback.studentId).to.be.undefined;",
+                  "});",
+                  "pm.collectionVariables.set('feedbackId', body.feedback.feedbackId);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"subject\": \"Cloud Computing & DevOps\",\n  \"faculty\": \"Dr. Ananya Sharma\",\n  \"rating\": 5,\n  \"comments\": \"Excellent UC06 Canary deployment hands-on lab.\",\n  \"studentId\": \"2024CS042\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/feedback",
+              "host": ["{{baseUrl}}"],
+              "path": ["feedback"]
+            }
+          }
+        },
+        {
+          "name": "Reject Invalid Feedback Payload - POST /feedback (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Invalid payload returns 400', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "});",
+                  "pm.test('Validation details included', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.error).to.eql('Validation failed');",
+                  "    pm.expect(body.details).to.be.an('array');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"subject\": \"A\",\n  \"faculty\": \"B\",\n  \"rating\": 9,\n  \"comments\": \"bad\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/feedback",
+              "host": ["{{baseUrl}}"],
+              "path": ["feedback"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Security & Auth Checks (Unauthenticated)",
+      "item": [
+        {
+          "name": "Unauthorized List Feedback - GET /feedback (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Unauthenticated GET /feedback returns 401', function () {",
+                  "    pm.response.to.have.status(401);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/feedback",
+              "host": ["{{baseUrl}}"],
+              "path": ["feedback"]
+            }
+          }
+        },
+        {
+          "name": "Unauthorized Analytics - GET /analytics (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Unauthenticated GET /analytics returns 401', function () {",
+                  "    pm.response.to.have.status(401);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/analytics",
+              "host": ["{{baseUrl}}"],
+              "path": ["analytics"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Protected Admin Endpoints (Cognito ID Token)",
+      "item": [
+        {
+          "name": "List Feedback (Paginated) - GET /feedback",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "const body = pm.response.json();",
+                  "pm.test('Returns items array and count', function () {",
+                  "    pm.expect(body.items).to.be.an('array');",
+                  "    pm.expect(body.count).to.be.a('number');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{idToken}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/feedback?limit=15",
+              "host": ["{{baseUrl}}"],
+              "path": ["feedback"],
+              "query": [
+                { "key": "limit", "value": "15" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Filter Feedback by Subject GSI - GET /feedback?subject=...",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{idToken}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/feedback?subject=Cloud%20Computing%20%26%20DevOps",
+              "host": ["{{baseUrl}}"],
+              "path": ["feedback"],
+              "query": [
+                { "key": "subject", "value": "Cloud Computing & DevOps" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Single Feedback - GET /feedback/{{feedbackId}}",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{idToken}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/feedback/{{feedbackId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["feedback", "{{feedbackId}}"]
+            }
+          }
+        },
+        {
+          "name": "Update Feedback - PUT /feedback/{{feedbackId}}",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "const body = pm.response.json();",
+                  "pm.test('Updated rating persisted', function () {",
+                  "    pm.expect(body.feedback.rating).to.eql(4);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{idToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"rating\": 4,\n  \"comments\": \"Updated via Postman Admin RBAC collection test.\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/feedback/{{feedbackId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["feedback", "{{feedbackId}}"]
+            }
+          }
+        },
+        {
+          "name": "Get Analytics & Lambda Version - GET /analytics",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "const body = pm.response.json();",
+                  "pm.test('Contains analytics metrics and runtimeInfo', function () {",
+                  "    pm.expect(body.analytics.totalFeedback).to.be.a('number');",
+                  "    pm.expect(body.analytics.runtimeInfo.functionVersion).to.be.a('string');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{idToken}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/analytics",
+              "host": ["{{baseUrl}}"],
+              "path": ["analytics"]
+            }
+          }
+        },
+        {
+          "name": "Delete Feedback - DELETE /feedback/{{feedbackId}}",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{idToken}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/feedback/{{feedbackId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["feedback", "{{feedbackId}}"]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

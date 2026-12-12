@@ -1,0 +1,170 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "CFNDeployPipelineStack",
+      "Effect": "Allow",
+      "Action": [
+        "cloudformation:CreateStack",
+        "cloudformation:UpdateStack",
+        "cloudformation:CreateChangeSet",
+        "cloudformation:ExecuteChangeSet",
+        "cloudformation:DeleteChangeSet",
+        "cloudformation:DescribeStacks",
+        "cloudformation:DescribeStackEvents",
+        "cloudformation:DescribeStackResources",
+        "cloudformation:DescribeChangeSet",
+        "cloudformation:GetTemplate",
+        "cloudformation:TagResource"
+      ],
+      "Resource": "arn:aws:cloudformation:us-east-1:723237626872:stack/campuspulse-pipeline/*"
+    },
+    {
+      "Sid": "CFNPipelineTemplateValidation",
+      "Effect": "Allow",
+      "Action": [
+        "cloudformation:GetTemplateSummary",
+        "cloudformation:ValidateTemplate"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "S3PipelineArtifactsBucketManage",
+      "Effect": "Allow",
+      "Action": [
+        "s3:CreateBucket",
+        "s3:ListBucket",
+        "s3:GetBucketLocation",
+        "s3:GetBucketPublicAccessBlock",
+        "s3:PutBucketPublicAccessBlock",
+        "s3:GetEncryptionConfiguration",
+        "s3:PutEncryptionConfiguration",
+        "s3:GetLifecycleConfiguration",
+        "s3:PutLifecycleConfiguration",
+        "s3:PutBucketTagging"
+      ],
+      "Resource": "arn:aws:s3:::campuspulse-pipeline-artifacts-723237626872-us-east-1"
+    },
+    {
+      "Sid": "S3PipelineArtifactsObjects",
+      "Effect": "Allow",
+      "Action": [
+        "s3:GetObject",
+        "s3:PutObject"
+      ],
+      "Resource": "arn:aws:s3:::campuspulse-pipeline-artifacts-723237626872-us-east-1/*"
+    },
+    {
+      "Sid": "SNSApprovalTopicAndEmailSubscribe",
+      "Effect": "Allow",
+      "Action": [
+        "sns:CreateTopic",
+        "sns:SetTopicAttributes",
+        "sns:GetTopicAttributes",
+        "sns:TagResource"
+      ],
+      "Resource": "arn:aws:sns:us-east-1:723237626872:CampusPulse-Pipeline-Approvals"
+    },
+    {
+      "Sid": "SNSApprovalSubscribeEmailOnly",
+      "Effect": "Allow",
+      "Action": "sns:Subscribe",
+      "Resource": "arn:aws:sns:us-east-1:723237626872:CampusPulse-Pipeline-Approvals",
+      "Condition": {
+        "StringEquals": {
+          "sns:Protocol": "email"
+        }
+      }
+    },
+    {
+      "Sid": "CodeBuildManageProjects",
+      "Effect": "Allow",
+      "Action": [
+        "codebuild:CreateProject",
+        "codebuild:UpdateProject",
+        "codebuild:BatchGetProjects"
+      ],
+      "Resource": "arn:aws:codebuild:us-east-1:723237626872:project/CampusPulse-*"
+    },
+    {
+      "Sid": "CodePipelineManagePipeline",
+      "Effect": "Allow",
+      "Action": [
+        "codepipeline:CreatePipeline",
+        "codepipeline:UpdatePipeline",
+        "codepipeline:GetPipeline",
+        "codepipeline:GetPipelineState",
+        "codepipeline:PutApprovalResult",
+        "codepipeline:TagResource"
+      ],
+      "Resource": "arn:aws:codepipeline:us-east-1:723237626872:CampusPulse-CICD-Pipeline"
+    },
+    {
+      "Sid": "CodeConnectionsGetConnection",
+      "Effect": "Allow",
+      "Action": "codeconnections:GetConnection",
+      "Resource": "arn:aws:codeconnections:us-east-1:723237626872:connection/*"
+    },
+    {
+      "Sid": "CodeConnectionsPassToPipelineOnly",
+      "Effect": "Allow",
+      "Action": "codeconnections:PassConnection",
+      "Resource": "arn:aws:codeconnections:us-east-1:723237626872:connection/*",
+      "Condition": {
+        "StringEquals": {
+          "codeconnections:PassedToService": "codepipeline.amazonaws.com"
+        }
+      }
+    },
+    {
+      "Sid": "CodeStarConnectionsGetConnection",
+      "Effect": "Allow",
+      "Action": "codestar-connections:GetConnection",
+      "Resource": "arn:aws:codestar-connections:us-east-1:723237626872:connection/*"
+    },
+    {
+      "Sid": "CodeStarConnectionsPassToPipelineOnly",
+      "Effect": "Allow",
+      "Action": "codestar-connections:PassConnection",
+      "Resource": "arn:aws:codestar-connections:us-east-1:723237626872:connection/*",
+      "Condition": {
+        "StringEquals": {
+          "codestar-connections:PassedToService": "codepipeline.amazonaws.com"
+        }
+      }
+    },
+    {
+      "Sid": "IAMPassPreCreatedCodeBuildRole",
+      "Effect": "Allow",
+      "Action": "iam:PassRole",
+      "Resource": "arn:aws:iam::723237626872:role/CampusPulse-CodeBuild-Role",
+      "Condition": {
+        "StringEquals": {
+          "iam:PassedToService": "codebuild.amazonaws.com"
+        }
+      }
+    },
+    {
+      "Sid": "IAMPassPreCreatedCodePipelineRole",
+      "Effect": "Allow",
+      "Action": "iam:PassRole",
+      "Resource": "arn:aws:iam::723237626872:role/CampusPulse-CodePipeline-Role",
+      "Condition": {
+        "StringEquals": {
+          "iam:PassedToService": "codepipeline.amazonaws.com"
+        }
+      }
+    },
+    {
+      "Sid": "IAMPassPreCreatedCloudFormationDeployRole",
+      "Effect": "Allow",
+      "Action": "iam:PassRole",
+      "Resource": "arn:aws:iam::723237626872:role/CampusPulse-CloudFormation-DeployRole",
+      "Condition": {
+        "StringEquals": {
+          "iam:PassedToService": "cloudformation.amazonaws.com"
+        }
+      }
+    }
+  ]
+}

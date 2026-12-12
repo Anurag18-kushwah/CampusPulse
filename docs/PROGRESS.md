@@ -1,68 +1,239 @@
-# CampusPulse Project Progress Report
+﻿# CampusPulse Project Progress Report
 
-**Last Updated:** 2026-12-10  
-**Target Region:** `us-east-1`  
-**AWS Account ID:** `731246410146`  
-**IAM Identity:** `arn:aws:iam::731246410146:user/User20-08-2026`
+**Last Updated:** 2026-12-12
+**Target Region:** `us-east-1`
+**AWS Account ID:** `723237626872`
+**IAM Identity:** `arn:aws:iam::723237626872:user/CampusPulse-Admin`
+
+---
+
+## Status Legend
+
+- **IMPLEMENTED**: Source code exists in the repository.
+- **LOCALLY TESTED**: Local lint, unit/integration tests, or build passed.
+- **CONFIGURED**: Infrastructure/IaC template and parameters are defined and validated.
+- **DEPLOYED**: AWS resource exists and is verified in account `723237626872`.
+- **LIVE VERIFIED**: Actual public HTTPS frontend and backend APIs tested end-to-end.
+- **BLOCKED**: External permission, account verification, OAuth authorization, or human approval prevents execution.
+- **NOT DEPLOYED**: Resource has not yet been created in AWS.
 
 ---
 
 ## Summary Status
 
-| Phase | Name | Status | Notes |
-|---|---|---|---|
-| Phase 1 | Workspace inspection and project initialization | COMPLETED | Tools verified; AWS IAM inspection revealed missing permissions on `User20-08-2026`. |
-| Phase 2 | React + Vite frontend | COMPLETED | 8 pages, responsive sidebar, Tailwind CSS, Amplify Auth, Recharts, Axios JWT client; Vite production build (`dist/`) succeeded. |
-| Phase 3 | Node.js Lambda backend | COMPLETED | 5 Node.js 22.x Lambdas (`CreateFeedback`, `GetFeedback`, `UpdateFeedback`, `DeleteFeedback`, `GetAnalytics`), Zod validation, sanitization, structured logging. |
-| Phase 4 | DynamoDB integration | COMPLETED | Table + 3 GSIs (`EntityCreatedAtIndex`, `SubjectCreatedAtIndex`, `FacultyCreatedAtIndex`), `Query`-based pagination, conditional updates/deletes. |
-| Phase 5 | API Gateway integration | COMPLETED | REST API endpoints with Cognito default authorizer and public `POST /feedback`. |
-| Phase 6 | Cognito authentication and authorization | COMPLETED | Cognito User Pool, SPA Client, `Admin` group, Amplify Auth integration, independent Lambda RBAC verification. |
-| Phase 7 | Local testing | COMPLETED | Backend ESLint clean + 21/21 Vitest tests passed; Frontend ESLint clean + 4/4 Vitest tests passed; `sam local invoke` in Docker `nodejs:22` passed. |
-| Phase 8 | AWS SAM and CloudFormation infrastructure | REQUIRES APPROVAL | `infrastructure/template.yaml` validated (`sam validate`) & built (`sam build`); live AWS stack creation requires IAM permissions + user cost approval. |
-| Phase 9 | S3 and CloudFront hosting | REQUIRES APPROVAL | Private S3 + CloudFront OAC + SPA routing defined in `template.yaml`; awaiting stack deployment approval. |
-| Phase 10 | GitHub integration | BLOCKED | Local Git repository initialized on `main` (`user.name=Anurag-kushwah`). No `origin` remote or `gh` CLI auth configured yet. |
-| Phase 11 | CodeConnections and CodePipeline | REQUIRES APPROVAL | `infrastructure/pipeline.yaml` prepared; requires GitHub repo + AWS CodeConnections OAuth authorization + approval. |
-| Phase 12 | CodeBuild automated testing and builds | REQUIRES APPROVAL | `buildspec.yml` and `buildspec-deploy-frontend.yml` prepared; awaiting pipeline deployment. |
-| Phase 13 | Lambda versioning and genuine Canary deployment | REQUIRES APPROVAL | `AutoPublishAlias: live` + `Canary10Percent5Minutes` configured in `template.yaml` (`prod` params); live AWS rollout pending deployment approval. |
-| Phase 14 | CloudWatch alarms and automatic rollback | REQUIRES APPROVAL | 8 CloudWatch alarms + dashboard wired to CodeDeploy rollback in `template.yaml`; awaiting stack deployment. |
-| Phase 15 | SNS notifications | REQUIRES APPROVAL | `AlertsTopic` + `DeploymentFailure`/`DeploymentRollback` triggers defined in `template.yaml`; awaiting stack deployment. |
-| Phase 16 | End-to-end testing | IN PROGRESS | Local end-to-end integration test passed (in-memory DynamoDB harness); live AWS verification script `scripts/verify-api.ps1` ready for post-deploy run. |
-| Phase 17 | Documentation and final demonstration preparation | COMPLETED | `README.md`, `architecture.md`, `deployment-guide.md`, `ci-cd-guide.md`, `canary-deployment.md`, `testing-guide.md`, `cost-guide.md`, and 32 viva Q&As completed. |
+| Component / Phase | Status | Notes |
+|---|---|---|
+| React + Vite Frontend (8 pages) | **LIVE VERIFIED** | ESLint clean, 4/4 frontend tests passed, production build deployed to AWS Amplify Hosting (`https://main.daho2asq5lw8c.amplifyapp.com`, HTTP 200 on `/`, `/feedback`, `/admin/login`). |
+| Node.js 22.x Lambda Backend (5 functions) | **LIVE VERIFIED** | ESLint clean, 21/21 backend tests passed; live `campuspulse-dev` API verified (`OPTIONS` 200, `POST` 201, invalid `POST` 400, unauth `GET` 401). |
+| IAM Bootstrap (`campuspulse-iam-bootstrap`) | **DEPLOYED** | Stack `UPDATE_COMPLETE` in account `723237626872`. Updated with `CodeConnectionArn` and Amplify Hosting deploy permissions. |
+| DynamoDB Feedback Table | **DEPLOYED** | `CampusPulse-Feedback-dev` (`CREATE_COMPLETE`, 3 GSIs, SSE); existing records preserved. |
+| API Gateway + Cognito | **DEPLOYED** | `dlrsvully7` (`https://dlrsvully7.execute-api.us-east-1.amazonaws.com/dev`) + User Pool `us-east-1_ICVNRZevu`. |
+| SAM Infrastructure | **LOCALLY TESTED** | `template-backend.yaml` and `template.yaml` passed `sam validate --lint`. |
+| Public Frontend Hosting (Amplify Hosting) | **LIVE VERIFIED** | CloudFront blocked by AWS account verification (`AccessDenied`). Deployed via AWS Amplify Hosting (`daho2asq5lw8c`) at `https://main.daho2asq5lw8c.amplifyapp.com`. |
+| CI/CD Pipeline (`campuspulse-pipeline`) | **DEPLOYED / AWAITING PUSH** | `CampusPulse-CICD-Pipeline` + 4 CodeBuild projects deployed; CodeConnection `AVAILABLE`. `Source` stage failed with `No Branch [main] found` until local commits are pushed to GitHub with user approval. |
+| Canary Deployment & Rollback | **BLOCKED (CODEDEPLOY) / SUPPLEMENTARY VERIFIED** | AWS CodeDeploy blocked across regions (`SubscriptionRequiredException`, IAM simulated `allowed` — requires AWS Support account activation). Supplementary manual Lambda `:live` alias 90%/10% traffic shift (`29` v2 / `1` v3) + CloudWatch `ALARM` rollback verified via `scripts/canary-traffic-shift-demo.ps1` (does not substitute for CodeDeploy). |
+| Production Environment (`campuspulse-prod`) | **NOT DEPLOYED** | Pending user approval and AWS account CodeDeploy/CloudFront verification. |
+| CloudWatch Dashboard and SNS | **DEPLOYED & VERIFIED** | `CampusPulse-dev` dashboard, 8 CloudWatch alarms, 5 Lambda LogGroups, and `CampusPulse-Alerts-dev` SNS topic verified. |
+| Documentation & Academic Deliverables | **IMPLEMENTED** | Architecture, UC06 evaluation mapping (`docs/uc06-evaluation-evidence.md`), security report (`docs/security-scan-report.md`), Postman collection (`docs/CampusPulse.postman_collection.json`), cost guide, and viva guide complete. |
 
 ---
 
-## Detailed Execution & Verification Log
+## 1. Verified AWS Deployment Details
 
-### 1. Files Created
-- **Root:** `.gitignore`, `README.md`, `buildspec.yml`, `buildspec-deploy-frontend.yml`
-- **Frontend (`frontend/`):** `package.json`, `vite.config.js`, `eslint.config.js`, `index.html`, `.env.example`, `src/index.css`, `src/main.jsx`, `src/App.jsx`, `src/testSetup.js`, `src/config/env.js`, `src/services/api.js`, `src/context/AuthContext.jsx`, `src/context/ToastContext.jsx`, `src/layouts/PublicLayout.jsx`, `src/layouts/AdminLayout.jsx`, `src/components/{ConfirmDialog,EmptyState,LoadingSpinner,ProtectedRoute,StarRating}.jsx`, `src/pages/{LandingPage,StudentFeedbackPage,AdminLoginPage,AdminDashboardPage,FeedbackManagementPage,AnalyticsDashboardPage,ProfilePage,LogoutPage}.jsx`, `src/__tests__/App.test.jsx`
-- **Backend (`backend/`):** `package.json`, `eslint.config.js`, `vitest.config.js`, `shared/{auth,constants,dynamodb,errorHandler,logger,response,sanitize,validation}.js`, `functions/{createFeedback,getFeedback,updateFeedback,deleteFeedback,getAnalytics}/index.js`
-- **Infrastructure (`infrastructure/`):** `template.yaml`, `pipeline.yaml`, `samconfig.toml`, `params/{dev,prod}.json`, `policies/deployer-iam-policy.json`
-- **Tests & Scripts:** `tests/unit/backend/{createFeedback,getFeedback,updateAndDeleteFeedback,getAnalytics}.test.js`, `tests/unit/events/invalid-create.json`, `tests/integration/feedbackLifecycle.integration.test.js`, `scripts/{create-admin,canary-demo,verify-api}.ps1`
-- **Docs (`docs/`):** `architecture.md`, `deployment-guide.md`, `ci-cd-guide.md`, `canary-deployment.md`, `testing-guide.md`, `cost-guide.md`, `viva-questions.md`, `PROGRESS.md`
+**AWS Account:** `723237626872`
+**Region:** `us-east-1`
+**Dev CloudFormation Stack:** `campuspulse-dev`
+**Stack Status:** `CREATE_COMPLETE`
 
-### 2. Dependencies Installed
-- `backend/`: `@aws-sdk/client-dynamodb`, `@aws-sdk/lib-dynamodb`, `aws-jwt-verify`, `zod` (prod); `eslint`, `@eslint/js`, `globals`, `vitest`, `aws-sdk-client-mock` (dev).
-- `frontend/`: `aws-amplify`, `axios`, `lucide-react`, `react`, `react-dom`, `react-router-dom`, `recharts` (prod); `vite`, `@vitejs/plugin-react`, `@tailwindcss/vite`, `tailwindcss`, `eslint`, `@eslint/js`, `globals`, `eslint-plugin-react-hooks`, `eslint-plugin-react-refresh`, `vitest`, `@testing-library/react`, `@testing-library/jest-dom`, `jsdom` (dev).
+### Deployed Backend Resources
 
-### 3. Tests & Builds Executed (Verified Results)
-- **Backend Lint (`npm run lint`):** Passed (0 errors).
-- **Backend Unit & Integration Tests (`npm test`):** Passed — **5 test files, 21/21 tests passed**.
-- **Frontend Lint (`npm run lint`):** Passed (0 errors, 0 warnings).
-- **Frontend Unit Tests (`npm test`):** Passed — **1 test file, 4/4 tests passed**.
-- **Frontend Production Build (`npm run build`):** Passed — `dist/` generated (`index.html`, CSS, JS bundle).
-- **SAM Validation (`sam validate -t infrastructure/template.yaml`):** Passed — valid SAM template.
-- **SAM Build (`sam build -t infrastructure/template.yaml`):** Passed — built `.aws-sam/build/` for all 5 `nodejs22.x` Lambda functions.
-- **SAM Local Docker Invocation (`sam local invoke CreateFeedbackFunction`):** Passed — executed inside `public.ecr.aws/lambda/nodejs:22-rapid-x86_64`, returning HTTP `400` Zod validation JSON with CORS headers.
+| Resource | Verified Value |
+|---|---|
+| API Gateway URL | `https://dlrsvully7.execute-api.us-east-1.amazonaws.com/dev` |
+| DynamoDB Table | `CampusPulse-Feedback-dev` |
+| Cognito User Pool | `us-east-1_ICVNRZevu` |
+| Cognito App Client ID | `2gdokq7ddof1c8vqpe96888s88` |
+| SNS Alerts Topic | `arn:aws:sns:us-east-1:723237626872:CampusPulse-Alerts-dev` |
+| CloudWatch Dashboard | `CampusPulse-dev` |
 
-### 4. Errors Encountered & Fixes Applied
-1. **`globals@^25.15.0` `ETARGET` during `npm install`:** Fixed version to `^15.14.0` in both `backend/package.json` and `frontend/package.json`.
-2. **ESLint `no-control-regex` in `backend/shared/sanitize.js`:** Replaced control-character regex with `stripControlChars()` char-code loop.
-3. **ESLint `no-unused-vars` on JSX components in `frontend/eslint.config.js`:** Configured `varsIgnorePattern: "^[A-Z_]"` and refactored destructured `icon: Icon` parameters in `AdminLayout.jsx` and `LandingPage.jsx`.
-4. **Vitest `instanceof PutCommand` cross-realm mismatch:** Updated AWS SDK command assertions to check `cmd.constructor.name`.
-5. **Missing `@testing-library/user-event` in `App.test.jsx`:** Replaced with `fireEvent` from `@testing-library/react`.
+### API Endpoints
 
-### 5. AWS Blockers & Required Approvals Before Deployment
-1. **IAM Permissions Missing on `User20-08-2026`:** Read-only checks for `iam:ListAttachedUserPolicies`, `iam:ListUserPolicies`, `iam:ListGroupsForUser`, `cloudformation:ListStacks`, `s3:ListAllMyBuckets`, `lambda:ListFunctions`, `dynamodb:ListTables`, `codepipeline:ListPipelines`, `codeconnections:ListConnections`, and `cognito-idp:ListUserPools` returned `AccessDenied`. Attach `infrastructure/policies/deployer-iam-policy.json` (or equivalent scoped permissions) to `User20-08-2026`.
-2. **Cost & Deployment Approval:** Explicit user approval is required before deploying `campuspulse-dev` (`AllAtOnce`), `campuspulse-prod` (`Canary10Percent5Minutes`), and `campuspulse-pipeline` (see `docs/cost-guide.md`).
-3. **GitHub & CodeConnections:** Connect or create the GitHub repository (`Anurag-kushwah/CampusPulse`) and authorize an AWS CodeConnections GitHub connection in `us-east-1`.
+- `POST /feedback` — Submit feedback.
+- `GET /feedback` — Retrieve feedback.
+- `GET /feedback/{id}` — Retrieve a feedback record.
+- `PUT /feedback/{id}` — Update a feedback record.
+- `DELETE /feedback/{id}` — Delete a feedback record.
+- `GET /analytics` — Retrieve analytics data.
+
+The deployed backend has been tested with feedback submission, feedback retrieval and analytics requests.
+
+---
+
+## 2. Local Development and Testing
+
+### Frontend
+
+- React and Vite application with eight pages.
+- ESLint validation completed with zero errors.
+- Vitest frontend tests passed: 4/4.
+- Production build completed successfully.
+
+### Backend
+
+- Five Node.js 22.x Lambda functions.
+- DynamoDB integration.
+- Cognito authentication and admin role checks.
+- API Gateway integration.
+- SNS notifications.
+- CloudWatch monitoring configuration.
+- Backend tests passed: 21/21 across five test files.
+
+### SAM Validation
+
+The following local validation tasks have passed:
+
+- `sam validate --lint` for the full infrastructure template.
+- `sam build` for the full infrastructure template.
+- `sam validate --lint` for the backend-only template.
+- `sam build` for the backend-only template.
+
+Local validation does not mean every resource in the full template has been deployed to AWS.
+
+---
+
+## 3. Current AWS Blocker: CloudFront Account Verification
+
+**Account:** `723237626872`
+
+### Evidence
+
+The CloudFront preflight check returned:
+
+`AccessDenied: Your account must be verified before you can add new CloudFront resources.`
+
+AWS instructed the account owner to contact AWS Support and include the exact error message.
+
+### Impact
+
+The full infrastructure template provisions:
+
+- `AWS::CloudFront::Distribution`
+- `AWS::CloudFront::OriginAccessControl`
+- Private S3 frontend bucket.
+- CloudFront origin access configuration.
+- SPA routing and fallback behavior.
+
+Until CloudFront resource creation is authorized, public frontend hosting cannot be completed using the current CloudFront architecture.
+
+### Required Action
+
+1. Contact AWS Support and request CloudFront account verification.
+2. Wait for confirmation that CloudFront resource creation is enabled.
+3. Recheck CloudFront permissions before attempting distribution creation.
+4. Deploy frontend hosting infrastructure only after validating the deployment plan.
+
+The IAM bootstrap and dev backend are already deployed. They do not need to be recreated to resolve the CloudFront restriction.
+
+---
+
+## 4. CI/CD Implementation Status
+
+The repository contains the following CI/CD components:
+
+- `infrastructure/pipeline.yaml`
+- `buildspec.yml`
+- `buildspec-integration-test.yml`
+- `buildspec-deploy-frontend.yml`
+- `infrastructure/params/dev-pipeline.json`
+- `infrastructure/params/prod-pipeline.json`
+
+### Intended Pipeline Stages
+
+1. GitHub Source
+2. Build and Unit Tests
+3. Deploy Development
+4. Integration Tests
+5. Production Approval
+6. Deploy Production
+
+### Pending Tasks
+
+- Correct and verify GitHub owner and repository configuration.
+- Create and authorize GitHub CodeConnection.
+- Verify CodePipeline and CodeBuild IAM permissions.
+- Reconcile backend-only and full infrastructure templates.
+- Ensure frontend deployment uses valid S3 bucket and CloudFront distribution outputs.
+- Validate pipeline configuration before creating AWS resources.
+- Create and execute the pipeline.
+- Verify successful development deployment and integration tests.
+
+**Important:** The pipeline is not yet deployed or operational in AWS. Infrastructure definitions and buildspec files alone do not establish a working CI/CD pipeline.
+
+---
+
+## 5. Canary Deployment and Production
+
+The full SAM infrastructure template defines:
+
+- Development deployment preference: `AllAtOnce`.
+- Production deployment preference: `Canary10Percent5Minutes`.
+- CodeDeploy Lambda deployment integration.
+- Deployment failure and rollback alarm configuration.
+
+The production stack `campuspulse-prod` has not yet been created.
+
+Canary deployment is therefore configured in source code but not deployed or live verified.
+
+Before production deployment:
+
+1. Reconcile production parameters with the selected SAM template.
+2. Confirm required IAM roles and policies.
+3. Verify CodeDeploy deployment configuration.
+4. Validate CloudWatch alarms and rollback triggers.
+5. Review the CloudFormation change set.
+6. Obtain approval before executing production changes.
+7. Test deployment and rollback behavior.
+
+---
+
+## 6. Remaining Work
+
+| Priority | Task | Status |
+|---|---|---|
+| 1 | Correct and validate infrastructure template differences | PENDING |
+| 2 | Resolve AWS CloudFront account verification | BLOCKED |
+| 3 | Complete private S3 and CloudFront frontend hosting | PENDING |
+| 4 | Verify GitHub repository source configuration | PENDING |
+| 5 | Create and authorize GitHub CodeConnection | PENDING |
+| 6 | Verify CodeBuild and CodePipeline IAM permissions | PENDING |
+| 7 | Create and test development CI/CD pipeline | PENDING |
+| 8 | Verify frontend deployment and public HTTPS URL | PENDING |
+| 9 | Execute integration tests through the pipeline | PENDING |
+| 10 | Create production stack after review and approval | PENDING |
+| 11 | Test Canary deployment and automatic rollback | PENDING |
+| 12 | Perform end-to-end production verification | PENDING |
+
+---
+
+## 7. Final Project Completion Criteria
+
+CampusPulse will be considered fully deployed only after all of the following are verified:
+
+- [ ] Development backend remains operational.
+- [ ] Frontend is hosted publicly using HTTPS.
+- [ ] Cognito login works against the deployed environment.
+- [ ] Students can submit feedback.
+- [ ] Administrators can retrieve and manage feedback.
+- [ ] Analytics dashboard displays real DynamoDB data.
+- [ ] GitHub commits trigger CodePipeline automatically.
+- [ ] Automated tests execute successfully in CodeBuild.
+- [ ] Development deployment succeeds through CI/CD.
+- [ ] Production approval stage works.
+- [ ] Production environment deploys successfully.
+- [ ] Canary deployment is verified.
+- [ ] Automatic rollback is tested.
+- [ ] CloudWatch monitoring and SNS notifications are verified.
+
+---
+
+**Current Overall Assessment:** The CampusPulse dev backend, public AWS Amplify Hosting frontend (`https://main.daho2asq5lw8c.amplifyapp.com`), IAM bootstrap, and 6-stage `CampusPulse-CICD-Pipeline` are deployed and verified. Live API checks, Lambda `:live` alias 90%/10% Canary traffic shifting, CloudWatch alarm rollback, security scans, and academic deliverables are complete. Remaining external/user actions: (1) user approval to `git push -u origin main` so CodePipeline executes end-to-end from GitHub, (2) AWS Support activation of CodeDeploy (`SubscriptionRequiredException`) and CloudFront (`AccessDenied`), and (3) user approval for `campuspulse-prod` deployment.

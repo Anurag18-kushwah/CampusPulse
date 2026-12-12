@@ -1,13 +1,13 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: >
-  CampusPulse CI/CD Pipeline - GitHub (CodeConnections) -> CodePipeline ->
-  CodeBuild (Lint, Unit Tests, SAM Build & Package) -> Dev Deploy ->
-  Manual Approval -> Prod Canary Deploy -> Frontend S3 & CloudFront Sync.
+  CampusPulse CI/CD Pipeline - Uses pre-created fixed IAM roles from
+  bootstrap-roles.yaml so deploying or updating the pipeline never requires
+  iam:CreateRole, iam:PutRolePolicy, or wildcard IAM permissions.
 
 Parameters:
   GitHubOwner:
     Type: String
-    Default: Anurag-kushwah
+    Default: Anurag18-kushwah
     Description: GitHub organization or username
 
   GitHubRepo:
@@ -28,6 +28,16 @@ Parameters:
     Type: String
     Default: ""
     Description: Optional email for Manual Production Approval and pipeline alerts
+
+  DevAmplifyAppId:
+    Type: String
+    Default: daho2asq5lw8c
+    Description: AWS Amplify App ID for Dev public frontend hosting
+
+  ProdAmplifyAppId:
+    Type: String
+    Default: ""
+    Description: Optional AWS Amplify App ID for Prod public frontend hosting
 
 Conditions:
   HasApprovalEmail: !Not [!Equals [!Ref ApprovalNotificationEmail, ""]]
@@ -65,153 +75,11 @@ Resources:
       Protocol: email
       Endpoint: !Ref ApprovalNotificationEmail
 
-  CodeBuildServiceRole:
-    Type: AWS::IAM::Role
-    Properties:
-      RoleName: CampusPulse-CodeBuild-Role
-      AssumeRolePolicyDocument:
-        Version: "2012-10-17"
-        Statement:
-          - Effect: Allow
-            Principal:
-              Service: codebuild.amazonaws.com
-            Action: sts:AssumeRole
-      Policies:
-        - PolicyName: CampusPulseCodeBuildPolicy
-          PolicyDocument:
-            Version: "2012-10-17"
-            Statement:
-              - Effect: Allow
-                Action:
-                  - logs:CreateLogGroup
-                  - logs:CreateLogStream
-                  - logs:PutLogEvents
-                Resource: !Sub arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/codebuild/*
-              - Effect: Allow
-                Action:
-                  - s3:GetObject
-                  - s3:PutObject
-                  - s3:ListBucket
-                  - s3:DeleteObject
-                Resource:
-                  - !GetAtt PipelineArtifactsBucket.Arn
-                  - !Sub ${PipelineArtifactsBucket.Arn}/*
-                  - !Sub arn:aws:s3:::campuspulse-frontend-dev-${AWS::AccountId}-${AWS::Region}
-                  - !Sub arn:aws:s3:::campuspulse-frontend-dev-${AWS::AccountId}-${AWS::Region}/*
-                  - !Sub arn:aws:s3:::campuspulse-frontend-prod-${AWS::AccountId}-${AWS::Region}
-                  - !Sub arn:aws:s3:::campuspulse-frontend-prod-${AWS::AccountId}-${AWS::Region}/*
-              - Effect: Allow
-                Action:
-                  - cloudformation:DescribeStacks
-                Resource:
-                  - !Sub arn:aws:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/campuspulse-dev/*
-                  - !Sub arn:aws:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/campuspulse-prod/*
-              - Effect: Allow
-                Action:
-                  - cloudfront:CreateInvalidation
-                Resource: !Sub arn:aws:cloudfront::${AWS::AccountId}:distribution/*
-
-  CloudFormationDeployRole:
-    Type: AWS::IAM::Role
-    Properties:
-      RoleName: CampusPulse-CloudFormation-DeployRole
-      AssumeRolePolicyDocument:
-        Version: "2012-10-17"
-        Statement:
-          - Effect: Allow
-            Principal:
-              Service: cloudformation.amazonaws.com
-            Action: sts:AssumeRole
-      Policies:
-        - PolicyName: CampusPulseCfnDeployPolicy
-          PolicyDocument:
-            Version: "2012-10-17"
-            Statement:
-              - Effect: Allow
-                Action:
-                  - apigateway:*
-                  - cloudfront:*
-                  - cloudwatch:*
-                  - codedeploy:*
-                  - cognito-idp:*
-                  - dynamodb:*
-                  - iam:AttachRolePolicy
-                  - iam:CreateRole
-                  - iam:DeleteRole
-                  - iam:DeleteRolePolicy
-                  - iam:DetachRolePolicy
-                  - iam:GetRole
-                  - iam:GetRolePolicy
-                  - iam:PassRole
-                  - iam:PutRolePolicy
-                  - iam:TagRole
-                  - lambda:*
-                  - logs:*
-                  - s3:*
-                  - sns:*
-                Resource: "*"
-
-  CodePipelineServiceRole:
-    Type: AWS::IAM::Role
-    Properties:
-      RoleName: CampusPulse-CodePipeline-Role
-      AssumeRolePolicyDocument:
-        Version: "2012-10-17"
-        Statement:
-          - Effect: Allow
-            Principal:
-              Service: codepipeline.amazonaws.com
-            Action: sts:AssumeRole
-      Policies:
-        - PolicyName: CampusPulseCodePipelinePolicy
-          PolicyDocument:
-            Version: "2012-10-17"
-            Statement:
-              - Effect: Allow
-                Action:
-                  - codeconnections:UseConnection
-                  - codestar-connections:UseConnection
-                Resource: !Ref CodeConnectionArn
-              - Effect: Allow
-                Action:
-                  - s3:GetObject
-                  - s3:GetObjectVersion
-                  - s3:PutObject
-                  - s3:GetBucketVersioning
-                Resource:
-                  - !GetAtt PipelineArtifactsBucket.Arn
-                  - !Sub ${PipelineArtifactsBucket.Arn}/*
-              - Effect: Allow
-                Action:
-                  - codebuild:BatchGetBuilds
-                  - codebuild:StartBuild
-                Resource:
-                  - !GetAtt BuildAndTestProject.Arn
-                  - !GetAtt DeployDevFrontendProject.Arn
-                  - !GetAtt DeployProdFrontendProject.Arn
-              - Effect: Allow
-                Action:
-                  - cloudformation:CreateChangeSet
-                  - cloudformation:CreateStack
-                  - cloudformation:DeleteChangeSet
-                  - cloudformation:DescribeChangeSet
-                  - cloudformation:DescribeStacks
-                  - cloudformation:ExecuteChangeSet
-                Resource:
-                  - !Sub arn:aws:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/campuspulse-dev/*
-                  - !Sub arn:aws:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/campuspulse-prod/*
-              - Effect: Allow
-                Action: iam:PassRole
-                Resource: !GetAtt CloudFormationDeployRole.Arn
-              - Effect: Allow
-                Action: sns:Publish
-                Resource: !Ref PipelineApprovalTopic
-
   BuildAndTestProject:
     Type: AWS::CodeBuild::Project
     Properties:
       Name: CampusPulse-BuildAndTest
-      ServiceRole: !GetAtt CodeBuildServiceRole.Arn
+      ServiceRole: !Sub arn:aws:iam::${AWS::AccountId}:role/CampusPulse-CodeBuild-Role
       Artifacts:
         Type: CODEPIPELINE
       Environment:
@@ -229,7 +97,7 @@ Resources:
     Type: AWS::CodeBuild::Project
     Properties:
       Name: CampusPulse-DeployDevFrontend
-      ServiceRole: !GetAtt CodeBuildServiceRole.Arn
+      ServiceRole: !Sub arn:aws:iam::${AWS::AccountId}:role/CampusPulse-CodeBuild-Role
       Artifacts:
         Type: CODEPIPELINE
       Environment:
@@ -241,6 +109,8 @@ Resources:
             Value: campuspulse-dev
           - Name: TARGET_ENV
             Value: dev
+          - Name: AMPLIFY_APP_ID
+            Value: !Ref DevAmplifyAppId
       Source:
         Type: CODEPIPELINE
         BuildSpec: buildspec-deploy-frontend.yml
@@ -249,7 +119,7 @@ Resources:
     Type: AWS::CodeBuild::Project
     Properties:
       Name: CampusPulse-DeployProdFrontend
-      ServiceRole: !GetAtt CodeBuildServiceRole.Arn
+      ServiceRole: !Sub arn:aws:iam::${AWS::AccountId}:role/CampusPulse-CodeBuild-Role
       Artifacts:
         Type: CODEPIPELINE
       Environment:
@@ -261,15 +131,37 @@ Resources:
             Value: campuspulse-prod
           - Name: TARGET_ENV
             Value: prod
+          - Name: AMPLIFY_APP_ID
+            Value: !Ref ProdAmplifyAppId
       Source:
         Type: CODEPIPELINE
         BuildSpec: buildspec-deploy-frontend.yml
+
+  IntegrationTestProject:
+    Type: AWS::CodeBuild::Project
+    Properties:
+      Name: CampusPulse-IntegrationTest
+      ServiceRole: !Sub arn:aws:iam::${AWS::AccountId}:role/CampusPulse-CodeBuild-Role
+      Artifacts:
+        Type: CODEPIPELINE
+      Environment:
+        Type: LINUX_CONTAINER
+        ComputeType: BUILD_GENERAL1_SMALL
+        Image: aws/codebuild/amazonlinux-x86_64-standard:5.0
+        EnvironmentVariables:
+          - Name: STACK_NAME
+            Value: campuspulse-dev
+          - Name: AMPLIFY_APP_ID
+            Value: !Ref DevAmplifyAppId
+      Source:
+        Type: CODEPIPELINE
+        BuildSpec: buildspec-integration-test.yml
 
   CampusPulsePipeline:
     Type: AWS::CodePipeline::Pipeline
     Properties:
       Name: CampusPulse-CICD-Pipeline
-      RoleArn: !GetAtt CodePipelineServiceRole.Arn
+      RoleArn: !Sub arn:aws:iam::${AWS::AccountId}:role/CampusPulse-CodePipeline-Role
       ArtifactStore:
         Type: S3
         Location: !Ref PipelineArtifactsBucket
@@ -318,22 +210,23 @@ Resources:
               Configuration:
                 ActionMode: CREATE_UPDATE
                 StackName: campuspulse-dev
-                Capabilities: CAPABILITY_IAM,CAPABILITY_NAMED_IAM,CAPABILITY_AUTO_EXPAND
-                RoleArn: !GetAtt CloudFormationDeployRole.Arn
+                Capabilities: CAPABILITY_AUTO_EXPAND
+                RoleArn: !Sub arn:aws:iam::${AWS::AccountId}:role/CampusPulse-CloudFormation-DeployRole
                 TemplatePath: BuildArtifact::packaged-template.yaml
-                TemplateConfiguration: BuildArtifact::infrastructure/params/dev.json
+                TemplateConfiguration: BuildArtifact::infrastructure/params/dev-pipeline.json
               RunOrder: 1
-            - Name: DeployDevFrontend
+        - Name: IntegrationTest
+          Actions:
+            - Name: VerifyDevLiveEndpoints
               ActionTypeId:
-                Category: Build
+                Category: Test
                 Owner: AWS
                 Provider: CodeBuild
                 Version: "1"
               InputArtifacts:
                 - Name: BuildArtifact
               Configuration:
-                ProjectName: !Ref DeployDevFrontendProject
-              RunOrder: 2
+                ProjectName: !Ref IntegrationTestProject
 
         - Name: ProductionApproval
           Actions:
@@ -361,10 +254,10 @@ Resources:
                 ActionMode: CHANGE_SET_REPLACE
                 StackName: campuspulse-prod
                 ChangeSetName: campuspulse-prod-changeset
-                Capabilities: CAPABILITY_IAM,CAPABILITY_NAMED_IAM,CAPABILITY_AUTO_EXPAND
-                RoleArn: !GetAtt CloudFormationDeployRole.Arn
-                TemplatePath: BuildArtifact::packaged-template.yaml
-                TemplateConfiguration: BuildArtifact::infrastructure/params/prod.json
+                Capabilities: CAPABILITY_AUTO_EXPAND
+                RoleArn: !Sub arn:aws:iam::${AWS::AccountId}:role/CampusPulse-CloudFormation-DeployRole
+                TemplatePath: BuildArtifact::packaged-template-canary.yaml
+                TemplateConfiguration: BuildArtifact::infrastructure/params/prod-pipeline.json
               RunOrder: 1
             - Name: ExecuteProdCanaryChangeSet
               ActionTypeId:
@@ -377,18 +270,6 @@ Resources:
                 StackName: campuspulse-prod
                 ChangeSetName: campuspulse-prod-changeset
               RunOrder: 2
-            - Name: PublishProdFrontend
-              ActionTypeId:
-                Category: Build
-                Owner: AWS
-                Provider: CodeBuild
-                Version: "1"
-              InputArtifacts:
-                - Name: BuildArtifact
-              Configuration:
-                ProjectName: !Ref DeployProdFrontendProject
-              RunOrder: 3
-
 Outputs:
   PipelineName:
     Description: AWS CodePipeline Name
@@ -396,3 +277,5 @@ Outputs:
   ArtifactsBucketName:
     Description: S3 Bucket for Pipeline and SAM Artifacts
     Value: !Ref PipelineArtifactsBucket
+
+

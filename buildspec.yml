@@ -1,4 +1,4 @@
-version: 0.2
+﻿version: 0.2
 
 env:
   variables:
@@ -22,34 +22,62 @@ phases:
       - cd backend && npm run lint
       - cd ../frontend && npm run lint
       - cd ..
-      - echo "=== Running unit tests ==="
+      - echo "=== Running unit and integration tests ==="
       - cd backend && npm test
       - cd ../frontend && npm test
       - cd ..
-      - echo "=== Validating SAM template ==="
+      - echo "=== Running DevSecOps secret & dependency checks ==="
+      - >
+        if grep -rnE "AKIA[0-9A-Z]{16}|ASIA[0-9A-Z]{16}|BEGIN (RSA )?PRIVATE KEY" backend/ frontend/src/ infrastructure/ scripts/ buildspec*.yml; then
+          echo "ERROR: Potential hardcoded secret detected!"
+          exit 1
+        fi
+      - test ! -f frontend/.env.local || echo "INFO: .env.local not packaged in SourceArtifact"
+      - cd backend && npm audit --omit=dev --audit-level=critical && cd ..
+      - cd frontend && npm audit --omit=dev --audit-level=critical && cd ..
+      - echo "=== Validating SAM templates ==="
+      - sam validate -t infrastructure/template-backend.yaml --lint
       - sam validate -t infrastructure/template.yaml --lint
 
   build:
     commands:
-      - echo "=== Building SAM application ==="
-      - sam build -t infrastructure/template.yaml --cached
-      - echo "=== Packaging SAM artifacts for Dev and Prod ==="
+      - echo "=== Building and packaging account-compatible Dev SAM template ==="
+      - sam build -t infrastructure/template-backend.yaml
       - >
         sam package
         --template-file .aws-sam/build/template.yaml
         --s3-bucket "${ARTIFACT_BUCKET}"
-        --s3-prefix "sam-artifacts"
+        --s3-prefix "sam-artifacts/dev"
         --output-template-file packaged-template.yaml
+      - echo "=== Building and packaging full UC06 Canary SAM template ==="
+      - sam build -t infrastructure/template.yaml
+      - >
+        sam package
+        --template-file .aws-sam/build/template.yaml
+        --s3-bucket "${ARTIFACT_BUCKET}"
+        --s3-prefix "sam-artifacts/canary"
+        --output-template-file packaged-template-canary.yaml
       - echo "=== Building React production bundle check ==="
       - cd frontend && npm run build && cd ..
 
 artifacts:
   files:
     - packaged-template.yaml
+    - packaged-template-canary.yaml
     - infrastructure/params/dev.json
     - infrastructure/params/prod.json
+    - infrastructure/params/dev-pipeline.json
+    - infrastructure/params/prod-pipeline.json
     - buildspec-deploy-frontend.yml
+    - buildspec-integration-test.yml
     - scripts/**/*
     - tests/**/*
-    - frontend/**/*
+    - frontend/src/**/*
+    - frontend/public/**/*
+    - frontend/index.html
+    - frontend/package.json
+    - frontend/package-lock.json
+    - frontend/vite.config.js
+    - frontend/eslint.config.js
+    - frontend/.env.example
   discard-paths: no

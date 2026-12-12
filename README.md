@@ -1,6 +1,6 @@
 # CampusPulse — Serverless Student Feedback & Analytics Platform
 
-**CampusPulse** is a full-stack, production-grade AWS DevOps project built with **React + Vite + Tailwind CSS**, **Node.js 22.x AWS Lambda**, **API Gateway**, **DynamoDB**, **Cognito**, **S3 + CloudFront (OAC)**, **AWS SAM**, **CodePipeline**, **CodeBuild**, **CodeDeploy (`Canary10Percent5Minutes`)**, **CloudWatch**, and **SNS**.
+**CampusPulse** is a full-stack, production-grade AWS DevOps project built with **React + Vite + Tailwind CSS**, **Node.js 22.x AWS Lambda**, **API Gateway**, **DynamoDB**, **Cognito**, **AWS Amplify Hosting** (with optional **S3 + CloudFront OAC** in IaC), **AWS SAM**, **CodePipeline**, **CodeBuild**, **CodeDeploy (`Canary10Percent5Minutes`) / Lambda Weighted Aliases**, **CloudWatch**, and **SNS**.
 
 ---
 
@@ -84,21 +84,28 @@ sam build -t infrastructure/template.yaml
 ## Documentation Index
 
 - [Architecture & Data Flow](docs/architecture.md)
-- [Deployment & First-Admin Guide](docs/deployment-guide.md)
+- [UC06 Evaluation Mapping & Evidence](docs/uc06-evaluation-evidence.md)
+- [Security & DevSecOps Scan Report](docs/security-scan-report.md)
+- [Postman API Collection](docs/CampusPulse.postman_collection.json)
+- [IAM Security & Least-Privilege Model](docs/security-and-iam.md)
+- [Deployment, Environment & First-Admin Guide](docs/deployment-guide.md)
 - [CI/CD Pipeline Guide](docs/ci-cd-guide.md)
 - [Canary Deployment & Rollback Demo](docs/canary-deployment.md)
 - [Testing & Verification Guide](docs/testing-guide.md)
 - [AWS Cost & Free-Tier Guide](docs/cost-guide.md)
+- [5–10 Minute Demo Script & Troubleshooting](docs/demo-script.md)
 - [32 Technical Viva Questions & Answers](docs/viva-questions.md)
 - [Project Progress Report](docs/PROGRESS.md)
 
 ---
 
-## Screenshots & Live Verification Evidence
+## Live Deployment & Verification Evidence (`campuspulse-dev`)
 
-*(Populate after deploying `campuspulse-dev` and `campuspulse-prod` stacks with user approval)*
-- [ ] Student Feedback Submission Confirmation
-- [ ] Admin Dashboard & Recharts Analytics
-- [ ] CodePipeline 6-Stage Execution + Manual Approval
-- [ ] CodeDeploy `Canary10Percent5Minutes` 90%/10% Alias Traffic Split
-- [ ] CloudWatch Alarm & Automatic Rollback + SNS Email Notification
+- **Public HTTPS Frontend (AWS Amplify Hosting):** `https://main.daho2asq5lw8c.amplifyapp.com`
+- **Dev API Gateway Endpoint:** `https://dlrsvully7.execute-api.us-east-1.amazonaws.com/dev`
+- **CI/CD Pipeline:** `CampusPulse-CICD-Pipeline` (`campuspulse-pipeline` stack deployed; awaiting `git push origin main` approval to run `Source` -> `DeployDev` -> `IntegrationTest`)
+- [x] Student Feedback Submission & API Smoke Checks (`200` / `201` / `400` / `401`)
+- [x] Public HTTPS Frontend Live Browser Verification (`/`, `/feedback`, `/admin/login`)
+- [x] Lambda `live` Alias 90%/10% Canary Traffic Shift & Alarm Rollback (`scripts/canary-traffic-shift-demo.ps1`)
+- [ ] CodePipeline End-to-End Execution (pending `git push origin main` approval)
+- [ ] Production Stack (`campuspulse-prod`) + CodeDeploy `Canary10Percent5Minutes` (pending user approval + AWS account CodeDeploy/CloudFront verification)

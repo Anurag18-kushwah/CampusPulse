@@ -1,0 +1,671 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >
+  CampusPulse One-Time Security Bootstrap - Pre-creates fixed least-privilege
+  IAM roles with fixed trust policies and a mandatory Permissions Boundary
+  so day-to-day deployers and CI/CD pipelines never require iam:CreateRole,
+  iam:PutRolePolicy, or iam:AttachRolePolicy. Run once by an Account Admin.
+
+Parameters:
+  CodeConnectionArn:
+    Type: String
+    Default: ""
+    Description: ARN of the authorized AWS CodeConnections GitHub connection (optional for initial DEV-only bootstrap)
+
+Conditions:
+  HasCodeConnection: !Not [!Equals [!Ref CodeConnectionArn, ""]]
+  IsModernCodeConnection: !And
+    - !Condition HasCodeConnection
+    - !Equals [!Select [2, !Split [":", !Sub "${CodeConnectionArn}:::::"]], "codeconnections"]
+  IsLegacyCodeStarConnection: !And
+    - !Condition HasCodeConnection
+    - !Equals [!Select [2, !Split [":", !Sub "${CodeConnectionArn}:::::"]], "codestar-connections"]
+
+Resources:
+  # ==========================================================
+  # 1. PERMISSIONS BOUNDARY FOR CLOUDFORMATION DEPLOY ROLE
+  # ==========================================================
+  CampusPulseDeployerBoundary:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      ManagedPolicyName: CampusPulse-Deployer-PermissionsBoundary
+      Description: Caps maximum permissions of CampusPulse CloudFormation DeployRole and blocks IAM privilege escalation
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: AllowCampusPulseAppInfrastructureServices
+            Effect: Allow
+            Action:
+              - apigateway:GET
+              - apigateway:POST
+              - apigateway:PUT
+              - apigateway:PATCH
+              - apigateway:DELETE
+              - cloudformation:CreateChangeSet
+              - cloudformation:DescribeStacks
+              - cloudformation:GetTemplateSummary
+              - cloudformation:ValidateTemplate
+              - cloudfront:CreateDistribution
+              - cloudfront:GetDistribution
+              - cloudfront:GetDistributionConfig
+              - cloudfront:UpdateDistribution
+              - cloudfront:DeleteDistribution
+              - cloudfront:CreateOriginAccessControl
+              - cloudfront:GetOriginAccessControl
+              - cloudfront:UpdateOriginAccessControl
+              - cloudfront:DeleteOriginAccessControl
+              - cloudfront:GetCachePolicy
+              - cloudfront:TagResource
+              - cloudwatch:PutMetricAlarm
+              - cloudwatch:PutDashboard
+              - cloudwatch:GetDashboard
+              - cloudwatch:DescribeAlarms
+              - cloudwatch:DeleteAlarms
+              - cloudwatch:DeleteDashboards
+              - cloudwatch:TagResource
+              - codedeploy:CreateApplication
+              - codedeploy:GetApplication
+              - codedeploy:DeleteApplication
+              - codedeploy:CreateDeploymentGroup
+              - codedeploy:UpdateDeploymentGroup
+              - codedeploy:GetDeploymentGroup
+              - codedeploy:DeleteDeploymentGroup
+              - codedeploy:CreateDeployment
+              - codedeploy:GetDeployment
+              - codedeploy:StopDeployment
+              - codedeploy:RegisterApplicationRevision
+              - codedeploy:GetDeploymentConfig
+              - codedeploy:TagResource
+              - cognito-idp:CreateUserPool
+              - cognito-idp:DescribeUserPool
+              - cognito-idp:UpdateUserPool
+              - cognito-idp:DeleteUserPool
+              - cognito-idp:CreateUserPoolClient
+              - cognito-idp:DescribeUserPoolClient
+              - cognito-idp:UpdateUserPoolClient
+              - cognito-idp:DeleteUserPoolClient
+              - cognito-idp:CreateGroup
+              - cognito-idp:GetGroup
+              - cognito-idp:UpdateGroup
+              - cognito-idp:DeleteGroup
+              - cognito-idp:TagResource
+              - dynamodb:CreateTable
+              - dynamodb:UpdateTable
+              - dynamodb:DeleteTable
+              - dynamodb:DescribeTable
+              - dynamodb:DescribeContinuousBackups
+              - dynamodb:UpdateContinuousBackups
+              - dynamodb:TagResource
+              - iam:GetRole
+              - iam:PassRole
+              - lambda:CreateFunction
+              - lambda:DeleteFunction
+              - lambda:UpdateFunctionCode
+              - lambda:UpdateFunctionConfiguration
+              - lambda:PublishVersion
+              - lambda:CreateAlias
+              - lambda:UpdateAlias
+              - lambda:DeleteAlias
+              - lambda:AddPermission
+              - lambda:RemovePermission
+              - lambda:TagResource
+              - lambda:UntagResource
+              - lambda:GetFunction
+              - lambda:GetFunctionConfiguration
+              - lambda:ListVersionsByFunction
+              - lambda:GetAlias
+              - logs:CreateLogGroup
+              - logs:DeleteLogGroup
+              - logs:DescribeLogGroups
+              - logs:PutRetentionPolicy
+              - logs:TagResource
+              - s3:CreateBucket
+              - s3:DeleteBucket
+              - s3:ListBucket
+              - s3:GetBucketLocation
+              - s3:GetBucketPolicy
+              - s3:PutBucketPolicy
+              - s3:PutBucketPublicAccessBlock
+              - s3:PutEncryptionConfiguration
+              - s3:PutBucketTagging
+              - s3:GetObject
+              - s3:PutObject
+              - sns:CreateTopic
+              - sns:DeleteTopic
+              - sns:SetTopicAttributes
+              - sns:GetTopicAttributes
+              - sns:Subscribe
+              - sns:Unsubscribe
+              - sns:TagResource
+            Resource: "*"
+          - Sid: DenyIAMPrivilegeEscalationAndDestructiveStackActions
+            Effect: Deny
+            Action:
+              - iam:CreateRole
+              - iam:DeleteRole
+              - iam:PutRolePolicy
+              - iam:AttachRolePolicy
+              - iam:DetachRolePolicy
+              - iam:DeleteRolePolicy
+              - iam:UpdateAssumeRolePolicy
+              - iam:PutRolePermissionsBoundary
+              - iam:DeleteRolePermissionsBoundary
+              - iam:CreateUser
+              - iam:CreateAccessKey
+              - iam:PutUserPolicy
+              - iam:AttachUserPolicy
+              - iam:CreatePolicy
+              - iam:CreatePolicyVersion
+              - iam:SetDefaultPolicyVersion
+              - sts:AssumeRole
+              - cloudformation:DeleteStack
+            Resource: "*"
+
+  # ==========================================================
+  # 2. FIXED LAMBDA EXECUTION ROLES (ONE PER FUNCTION)
+  # ==========================================================
+  CreateFeedbackLambdaRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: CampusPulse-Lambda-CreateFeedback-Role
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: CreateFeedbackLeastPrivilege
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !Sub arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/CampusPulse-CreateFeedback-*:*
+              - Effect: Allow
+                Action:
+                  - xray:PutTraceSegments
+                  - xray:PutTelemetryRecords
+                Resource: "*"
+              - Effect: Allow
+                Action: dynamodb:PutItem
+                Resource: !Sub arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/CampusPulse-Feedback-*
+
+  GetFeedbackLambdaRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: CampusPulse-Lambda-GetFeedback-Role
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: GetFeedbackLeastPrivilege
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !Sub arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/CampusPulse-GetFeedback-*:*
+              - Effect: Allow
+                Action:
+                  - xray:PutTraceSegments
+                  - xray:PutTelemetryRecords
+                Resource: "*"
+              - Effect: Allow
+                Action: dynamodb:GetItem
+                Resource: !Sub arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/CampusPulse-Feedback-*
+              - Effect: Allow
+                Action: dynamodb:Query
+                Resource: !Sub arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/CampusPulse-Feedback-*/index/*
+
+  UpdateFeedbackLambdaRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: CampusPulse-Lambda-UpdateFeedback-Role
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: UpdateFeedbackLeastPrivilege
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !Sub arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/CampusPulse-UpdateFeedback-*:*
+              - Effect: Allow
+                Action:
+                  - xray:PutTraceSegments
+                  - xray:PutTelemetryRecords
+                Resource: "*"
+              - Effect: Allow
+                Action: dynamodb:UpdateItem
+                Resource: !Sub arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/CampusPulse-Feedback-*
+
+  DeleteFeedbackLambdaRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: CampusPulse-Lambda-DeleteFeedback-Role
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: DeleteFeedbackLeastPrivilege
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !Sub arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/CampusPulse-DeleteFeedback-*:*
+              - Effect: Allow
+                Action:
+                  - xray:PutTraceSegments
+                  - xray:PutTelemetryRecords
+                Resource: "*"
+              - Effect: Allow
+                Action: dynamodb:DeleteItem
+                Resource: !Sub arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/CampusPulse-Feedback-*
+
+  GetAnalyticsLambdaRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: CampusPulse-Lambda-GetAnalytics-Role
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: GetAnalyticsLeastPrivilege
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !Sub arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/CampusPulse-GetAnalytics-*:*
+              - Effect: Allow
+                Action:
+                  - xray:PutTraceSegments
+                  - xray:PutTelemetryRecords
+                Resource: "*"
+              - Effect: Allow
+                Action: dynamodb:Query
+                Resource: !Sub arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/CampusPulse-Feedback-*/index/EntityCreatedAtIndex
+
+  # ==========================================================
+  # 3. FIXED CODEDEPLOY SERVICE ROLE FOR LAMBDA CANARY
+  # ==========================================================
+  CodeDeployLambdaRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: CampusPulse-CodeDeploy-Lambda-Role
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: codedeploy.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSCodeDeployRoleForLambda
+      Policies:
+        - PolicyName: CampusPulseSNSCanaryAlerts
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: sns:Publish
+                Resource: !Sub arn:aws:sns:${AWS::Region}:${AWS::AccountId}:CampusPulse-Alerts-*
+
+  # ==========================================================
+  # 4. FIXED CI/CD ROLES (CODEBUILD, CODEPIPELINE, CLOUDFORMATION)
+  # ==========================================================
+  CodeBuildServiceRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: CampusPulse-CodeBuild-Role
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: codebuild.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: CampusPulseCodeBuildPolicy
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogGroup
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !Sub arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/codebuild/CampusPulse-*:*
+              - Effect: Allow
+                Action:
+                  - s3:ListBucket
+                Resource:
+                  - !Sub arn:aws:s3:::campuspulse-pipeline-artifacts-${AWS::AccountId}-${AWS::Region}
+                  - !Sub arn:aws:s3:::campuspulse-frontend-dev-${AWS::AccountId}-${AWS::Region}
+                  - !Sub arn:aws:s3:::campuspulse-frontend-prod-${AWS::AccountId}-${AWS::Region}
+              - Effect: Allow
+                Action:
+                  - s3:GetObject
+                  - s3:PutObject
+                Resource: !Sub arn:aws:s3:::campuspulse-pipeline-artifacts-${AWS::AccountId}-${AWS::Region}/*
+              - Effect: Allow
+                Action:
+                  - s3:GetObject
+                  - s3:PutObject
+                  - s3:DeleteObject
+                Resource:
+                  - !Sub arn:aws:s3:::campuspulse-frontend-dev-${AWS::AccountId}-${AWS::Region}/*
+                  - !Sub arn:aws:s3:::campuspulse-frontend-prod-${AWS::AccountId}-${AWS::Region}/*
+              - Effect: Allow
+                Action: cloudformation:DescribeStacks
+                Resource:
+                  - !Sub arn:aws:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/campuspulse-dev/*
+                  - !Sub arn:aws:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/campuspulse-prod/*
+              - Effect: Allow
+                Action: cloudfront:CreateInvalidation
+                Resource: !Sub arn:aws:cloudfront::${AWS::AccountId}:distribution/*
+              - Effect: Allow
+                Action:
+                  - amplify:GetApp
+                  - amplify:GetBranch
+                  - amplify:CreateDeployment
+                  - amplify:StartDeployment
+                  - amplify:GetJob
+                Resource: !Sub arn:aws:amplify:${AWS::Region}:${AWS::AccountId}:apps/*
+
+  CloudFormationDeployRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: CampusPulse-CloudFormation-DeployRole
+      PermissionsBoundary: !Ref CampusPulseDeployerBoundary
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: cloudformation.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: CampusPulseScopedCfnDeployPolicy
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - s3:CreateBucket
+                  - s3:DeleteBucket
+                  - s3:ListBucket
+                  - s3:GetBucketLocation
+                  - s3:GetBucketPolicy
+                  - s3:PutBucketPolicy
+                  - s3:PutBucketPublicAccessBlock
+                  - s3:PutEncryptionConfiguration
+                  - s3:PutBucketTagging
+                Resource:
+                  - !Sub arn:aws:s3:::campuspulse-frontend-dev-${AWS::AccountId}-${AWS::Region}
+                  - !Sub arn:aws:s3:::campuspulse-frontend-prod-${AWS::AccountId}-${AWS::Region}
+              - Effect: Allow
+                Action:
+                  - s3:GetObject
+                Resource:
+                  - !Sub arn:aws:s3:::campuspulse-pipeline-artifacts-${AWS::AccountId}-${AWS::Region}/*
+                  - arn:aws:s3:::aws-sam-cli-managed-default-samclisourcebucket-*/*
+              - Effect: Allow
+                Action:
+                  - lambda:CreateFunction
+                  - lambda:DeleteFunction
+                  - lambda:UpdateFunctionCode
+                  - lambda:UpdateFunctionConfiguration
+                  - lambda:PublishVersion
+                  - lambda:CreateAlias
+                  - lambda:UpdateAlias
+                  - lambda:DeleteAlias
+                  - lambda:AddPermission
+                  - lambda:RemovePermission
+                  - lambda:TagResource
+                  - lambda:UntagResource
+                  - lambda:GetFunction
+                  - lambda:GetFunctionConfiguration
+                  - lambda:ListVersionsByFunction
+                  - lambda:GetAlias
+                Resource: !Sub arn:aws:lambda:${AWS::Region}:${AWS::AccountId}:function:CampusPulse-*
+              - Effect: Allow
+                Action:
+                  - apigateway:GET
+                  - apigateway:POST
+                  - apigateway:PUT
+                  - apigateway:PATCH
+                Resource:
+                  - !Sub arn:aws:apigateway:${AWS::Region}::/restapis
+                  - !Sub arn:aws:apigateway:${AWS::Region}::/restapis/*
+                  - !Sub arn:aws:apigateway:${AWS::Region}::/tags/*
+              - Effect: Allow
+                Action: apigateway:DELETE
+                Resource:
+                  - !Sub arn:aws:apigateway:${AWS::Region}::/restapis/*
+                  - !Sub arn:aws:apigateway:${AWS::Region}::/restapis/*/resources/*
+                  - !Sub arn:aws:apigateway:${AWS::Region}::/restapis/*/authorizers/*
+                  - !Sub arn:aws:apigateway:${AWS::Region}::/restapis/*/deployments/*
+                  - !Sub arn:aws:apigateway:${AWS::Region}::/restapis/*/stages/*
+              - Effect: Allow
+                Action:
+                  - dynamodb:CreateTable
+                  - dynamodb:UpdateTable
+                  - dynamodb:DeleteTable
+                  - dynamodb:DescribeTable
+                  - dynamodb:DescribeContinuousBackups
+                  - dynamodb:UpdateContinuousBackups
+                  - dynamodb:TagResource
+                Resource: !Sub arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/CampusPulse-Feedback-*
+              - Effect: Allow
+                Action: cognito-idp:CreateUserPool
+                Resource: "*"
+              - Effect: Allow
+                Action:
+                  - cognito-idp:DescribeUserPool
+                  - cognito-idp:UpdateUserPool
+                  - cognito-idp:DeleteUserPool
+                  - cognito-idp:CreateUserPoolClient
+                  - cognito-idp:DescribeUserPoolClient
+                  - cognito-idp:UpdateUserPoolClient
+                  - cognito-idp:DeleteUserPoolClient
+                  - cognito-idp:CreateGroup
+                  - cognito-idp:GetGroup
+                  - cognito-idp:UpdateGroup
+                  - cognito-idp:DeleteGroup
+                  - cognito-idp:TagResource
+                Resource: !Sub arn:aws:cognito-idp:${AWS::Region}:${AWS::AccountId}:userpool/*
+              - Effect: Allow
+                Action:
+                  - cloudfront:CreateDistribution
+                  - cloudfront:CreateOriginAccessControl
+                  - cloudfront:GetCachePolicy
+                  - logs:DescribeLogGroups
+                Resource: "*"
+              - Effect: Allow
+                Action:
+                  - cloudwatch:PutDashboard
+                  - cloudwatch:GetDashboard
+                  - cloudwatch:DeleteDashboards
+                Resource: !Sub arn:aws:cloudwatch::${AWS::AccountId}:dashboard/CampusPulse-*
+              - Effect: Allow
+                Action:
+                  - cloudfront:GetDistribution
+                  - cloudfront:GetDistributionConfig
+                  - cloudfront:UpdateDistribution
+                  - cloudfront:DeleteDistribution
+                  - cloudfront:TagResource
+                Resource: !Sub arn:aws:cloudfront::${AWS::AccountId}:distribution/*
+              - Effect: Allow
+                Action:
+                  - cloudfront:GetOriginAccessControl
+                  - cloudfront:UpdateOriginAccessControl
+                  - cloudfront:DeleteOriginAccessControl
+                Resource: !Sub arn:aws:cloudfront::${AWS::AccountId}:origin-access-control/*
+              - Effect: Allow
+                Action:
+                  - cloudwatch:PutMetricAlarm
+                  - cloudwatch:DescribeAlarms
+                  - cloudwatch:DeleteAlarms
+                  - cloudwatch:TagResource
+                Resource: !Sub arn:aws:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:CampusPulse-*
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogGroup
+                  - logs:DeleteLogGroup
+                  - logs:PutRetentionPolicy
+                  - logs:TagResource
+                Resource: !Sub arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/CampusPulse-*
+              - Effect: Allow
+                Action:
+                  - sns:CreateTopic
+                  - sns:DeleteTopic
+                  - sns:SetTopicAttributes
+                  - sns:GetTopicAttributes
+                  - sns:TagResource
+                Resource: !Sub arn:aws:sns:${AWS::Region}:${AWS::AccountId}:CampusPulse-Alerts-*
+              - Effect: Allow
+                Action: sns:Subscribe
+                Resource: !Sub arn:aws:sns:${AWS::Region}:${AWS::AccountId}:CampusPulse-Alerts-*
+                Condition:
+                  StringEquals:
+                    sns:Protocol: email
+              - Effect: Allow
+                Action:
+                  - codedeploy:CreateApplication
+                  - codedeploy:DeleteApplication
+                  - codedeploy:GetApplication
+                  - codedeploy:CreateDeploymentGroup
+                  - codedeploy:UpdateDeploymentGroup
+                  - codedeploy:DeleteDeploymentGroup
+                  - codedeploy:GetDeploymentGroup
+                  - codedeploy:CreateDeployment
+                  - codedeploy:GetDeployment
+                  - codedeploy:StopDeployment
+                  - codedeploy:RegisterApplicationRevision
+                  - codedeploy:GetDeploymentConfig
+                  - codedeploy:TagResource
+                Resource:
+                  - !Sub arn:aws:codedeploy:${AWS::Region}:${AWS::AccountId}:application:campuspulse-*
+                  - !Sub arn:aws:codedeploy:${AWS::Region}:${AWS::AccountId}:deploymentgroup:campuspulse-*/*
+                  - !Sub arn:aws:codedeploy:${AWS::Region}:${AWS::AccountId}:deploymentconfig:*
+              - Effect: Allow
+                Action: iam:PassRole
+                Resource:
+                  - !GetAtt CreateFeedbackLambdaRole.Arn
+                  - !GetAtt GetFeedbackLambdaRole.Arn
+                  - !GetAtt UpdateFeedbackLambdaRole.Arn
+                  - !GetAtt DeleteFeedbackLambdaRole.Arn
+                  - !GetAtt GetAnalyticsLambdaRole.Arn
+                Condition:
+                  StringEquals:
+                    iam:PassedToService: lambda.amazonaws.com
+              - Effect: Allow
+                Action: iam:PassRole
+                Resource: !GetAtt CodeDeployLambdaRole.Arn
+                Condition:
+                  StringEquals:
+                    iam:PassedToService: codedeploy.amazonaws.com
+              - Effect: Allow
+                Action: cloudformation:CreateChangeSet
+                Resource: !Sub arn:aws:cloudformation:${AWS::Region}:aws:transform/Serverless-2016-10-31
+
+  CodePipelineServiceRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: CampusPulse-CodePipeline-Role
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: codepipeline.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: CampusPulseCodePipelinePolicy
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - !If
+                - IsModernCodeConnection
+                - Effect: Allow
+                  Action:
+                    - codeconnections:UseConnection
+                  Resource: !Ref CodeConnectionArn
+                - !Ref AWS::NoValue
+              - !If
+                - IsLegacyCodeStarConnection
+                - Effect: Allow
+                  Action:
+                    - codestar-connections:UseConnection
+                  Resource: !Ref CodeConnectionArn
+                - !Ref AWS::NoValue
+              - Effect: Allow
+                Action:
+                  - s3:GetBucketVersioning
+                Resource: !Sub arn:aws:s3:::campuspulse-pipeline-artifacts-${AWS::AccountId}-${AWS::Region}
+              - Effect: Allow
+                Action:
+                  - s3:GetObject
+                  - s3:GetObjectVersion
+                  - s3:PutObject
+                Resource: !Sub arn:aws:s3:::campuspulse-pipeline-artifacts-${AWS::AccountId}-${AWS::Region}/*
+              - Effect: Allow
+                Action:
+                  - codebuild:BatchGetBuilds
+                  - codebuild:StartBuild
+                Resource:
+                  - !Sub arn:aws:codebuild:${AWS::Region}:${AWS::AccountId}:project/CampusPulse-BuildAndTest
+                  - !Sub arn:aws:codebuild:${AWS::Region}:${AWS::AccountId}:project/CampusPulse-DeployDevFrontend
+                  - !Sub arn:aws:codebuild:${AWS::Region}:${AWS::AccountId}:project/CampusPulse-IntegrationTest
+                  - !Sub arn:aws:codebuild:${AWS::Region}:${AWS::AccountId}:project/CampusPulse-DeployProdFrontend
+              - Effect: Allow
+                Action:
+                  - cloudformation:CreateChangeSet
+                  - cloudformation:CreateStack
+                  - cloudformation:DeleteChangeSet
+                  - cloudformation:DescribeChangeSet
+                  - cloudformation:DescribeStacks
+                  - cloudformation:ExecuteChangeSet
+                Resource:
+                  - !Sub arn:aws:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/campuspulse-dev/*
+                  - !Sub arn:aws:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/campuspulse-prod/*
+              - Effect: Allow
+                Action: iam:PassRole
+                Resource: !GetAtt CloudFormationDeployRole.Arn
+                Condition:
+                  StringEquals:
+                    iam:PassedToService: cloudformation.amazonaws.com
+              - Effect: Allow
+                Action: sns:Publish
+                Resource: !Sub arn:aws:sns:${AWS::Region}:${AWS::AccountId}:CampusPulse-Pipeline-Approvals

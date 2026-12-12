@@ -84,18 +84,35 @@ describe("CampusPulse Frontend Components", () => {
     expect(screen.getByText("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")).toBeInTheDocument();
   });
 
-  it("renders AdminLoginPage with Cognito configuration notice when env vars are unset", () => {
+  it("renders AdminLoginPage with Cognito configuration notice when env vars are unset", async () => {
+    vi.stubEnv("VITE_COGNITO_USER_POOL_ID", "");
+    vi.stubEnv("VITE_COGNITO_USER_POOL_CLIENT_ID", "");
+    vi.resetModules();
+
+    const [
+      { ToastProvider: IsolatedToastProvider },
+      { AuthProvider: IsolatedAuthProvider },
+      { default: IsolatedAdminLoginPage },
+    ] = await Promise.all([
+      import("../context/ToastContext"),
+      import("../context/AuthContext"),
+      import("../pages/AdminLoginPage"),
+    ]);
+
     render(
       <MemoryRouter>
-        <ToastProvider>
-          <AuthProvider>
-            <AdminLoginPage />
-          </AuthProvider>
-        </ToastProvider>
+        <IsolatedToastProvider>
+          <IsolatedAuthProvider>
+            <IsolatedAdminLoginPage />
+          </IsolatedAuthProvider>
+        </IsolatedToastProvider>
       </MemoryRouter>
     );
 
     expect(screen.getByText(/Administrator Sign In/i)).toBeInTheDocument();
     expect(screen.getByText(/Cognito Not Configured/i)).toBeInTheDocument();
+
+    vi.unstubAllEnvs();
+    vi.resetModules();
   });
 });

@@ -223,6 +223,19 @@ Resources:
         AllowMethods: "'GET,POST,PUT,DELETE,OPTIONS'"
         AllowHeaders: "'Content-Type,Authorization,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'"
         AllowOrigin: !Sub "'${CorsAllowedOrigin}'"
+      GatewayResponses:
+        DEFAULT_4XX:
+          ResponseParameters:
+            Headers:
+              Access-Control-Allow-Origin: !Sub "'${CorsAllowedOrigin}'"
+              Access-Control-Allow-Headers: "'Content-Type,Authorization,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'"
+              Access-Control-Allow-Methods: "'GET,POST,PUT,DELETE,OPTIONS'"
+        DEFAULT_5XX:
+          ResponseParameters:
+            Headers:
+              Access-Control-Allow-Origin: !Sub "'${CorsAllowedOrigin}'"
+              Access-Control-Allow-Headers: "'Content-Type,Authorization,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'"
+              Access-Control-Allow-Methods: "'GET,POST,PUT,DELETE,OPTIONS'"
       Auth:
         DefaultAuthorizer: CognitoAuthorizer
         AddDefaultAuthorizerToCorsPreflight: false
@@ -252,15 +265,10 @@ Resources:
       CodeUri: ../backend
       Handler: functions/createFeedback/index.handler
       Description: Public endpoint to validate and store student feedback in DynamoDB
-      Policies:
-        - Version: "2012-10-17"
-          Statement:
-            - Effect: Allow
-              Action:
-                - dynamodb:PutItem
-              Resource: !GetAtt FeedbackTable.Arn
+      Role: !Sub arn:aws:iam::${AWS::AccountId}:role/CampusPulse-Lambda-CreateFeedback-Role
       DeploymentPreference:
         Type: !Ref DeploymentPreferenceType
+        Role: !Sub arn:aws:iam::${AWS::AccountId}:role/CampusPulse-CodeDeploy-Lambda-Role
         Alarms:
           - !Ref CreateFeedbackErrorAlarm
         TriggerConfigurations:
@@ -293,19 +301,10 @@ Resources:
       CodeUri: ../backend
       Handler: functions/getFeedback/index.handler
       Description: Admin endpoint to retrieve, filter, and paginate feedback records
-      Policies:
-        - Version: "2012-10-17"
-          Statement:
-            - Effect: Allow
-              Action:
-                - dynamodb:GetItem
-              Resource: !GetAtt FeedbackTable.Arn
-            - Effect: Allow
-              Action:
-                - dynamodb:Query
-              Resource: !Sub ${FeedbackTable.Arn}/index/*
+      Role: !Sub arn:aws:iam::${AWS::AccountId}:role/CampusPulse-Lambda-GetFeedback-Role
       DeploymentPreference:
         Type: !Ref DeploymentPreferenceType
+        Role: !Sub arn:aws:iam::${AWS::AccountId}:role/CampusPulse-CodeDeploy-Lambda-Role
         Alarms:
           - !Ref GetFeedbackErrorAlarm
         TriggerConfigurations:
@@ -342,15 +341,10 @@ Resources:
       CodeUri: ../backend
       Handler: functions/updateFeedback/index.handler
       Description: Admin endpoint to update an existing feedback record
-      Policies:
-        - Version: "2012-10-17"
-          Statement:
-            - Effect: Allow
-              Action:
-                - dynamodb:UpdateItem
-              Resource: !GetAtt FeedbackTable.Arn
+      Role: !Sub arn:aws:iam::${AWS::AccountId}:role/CampusPulse-Lambda-UpdateFeedback-Role
       DeploymentPreference:
         Type: !Ref DeploymentPreferenceType
+        Role: !Sub arn:aws:iam::${AWS::AccountId}:role/CampusPulse-CodeDeploy-Lambda-Role
         Alarms:
           - !Ref UpdateFeedbackErrorAlarm
         TriggerConfigurations:
@@ -381,15 +375,10 @@ Resources:
       CodeUri: ../backend
       Handler: functions/deleteFeedback/index.handler
       Description: Admin endpoint to delete a feedback record
-      Policies:
-        - Version: "2012-10-17"
-          Statement:
-            - Effect: Allow
-              Action:
-                - dynamodb:DeleteItem
-              Resource: !GetAtt FeedbackTable.Arn
+      Role: !Sub arn:aws:iam::${AWS::AccountId}:role/CampusPulse-Lambda-DeleteFeedback-Role
       DeploymentPreference:
         Type: !Ref DeploymentPreferenceType
+        Role: !Sub arn:aws:iam::${AWS::AccountId}:role/CampusPulse-CodeDeploy-Lambda-Role
         Alarms:
           - !Ref DeleteFeedbackErrorAlarm
         TriggerConfigurations:
@@ -420,15 +409,10 @@ Resources:
       CodeUri: ../backend
       Handler: functions/getAnalytics/index.handler
       Description: Admin endpoint to compute subject, faculty, and rating analytics
-      Policies:
-        - Version: "2012-10-17"
-          Statement:
-            - Effect: Allow
-              Action:
-                - dynamodb:Query
-              Resource: !Sub ${FeedbackTable.Arn}/index/EntityCreatedAtIndex
+      Role: !Sub arn:aws:iam::${AWS::AccountId}:role/CampusPulse-Lambda-GetAnalytics-Role
       DeploymentPreference:
         Type: !Ref DeploymentPreferenceType
+        Role: !Sub arn:aws:iam::${AWS::AccountId}:role/CampusPulse-CodeDeploy-Lambda-Role
         Alarms:
           - !Ref GetAnalyticsErrorAlarm
         TriggerConfigurations:
@@ -777,11 +761,6 @@ Resources:
             ResponseCode: 200
             ResponsePagePath: /index.html
             ErrorCachingMinTTL: 10
-      Tags:
-        - Key: Project
-          Value: CampusPulse
-        - Key: Environment
-          Value: !Ref Environment
 
   FrontendBucketPolicy:
     Type: AWS::S3::BucketPolicy

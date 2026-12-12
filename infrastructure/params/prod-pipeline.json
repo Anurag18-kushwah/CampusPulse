@@ -1,0 +1,8 @@
+{
+  "Parameters": {
+    "Environment": "prod",
+    "DeploymentPreferenceType": "Canary10Percent5Minutes",
+    "LogRetentionDays": "30",
+    "CorsAllowedOrigin": "*"
+  }
+}

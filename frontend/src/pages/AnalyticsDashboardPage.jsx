@@ -48,9 +48,19 @@ export default function AnalyticsDashboardPage() {
 
   if (error) {
     return (
-      <div className="flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
-        <AlertCircle className="h-4 w-4 shrink-0" />
-        <span>{error}</span>
+      <div className="flex items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
+        <div className="flex items-center gap-2">
+          <AlertCircle className="h-4 w-4 shrink-0" />
+          <span>{error}</span>
+        </div>
+        <button
+          type="button"
+          onClick={loadAnalytics}
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-700"
+        >
+          <RefreshCw className="h-3.5 w-3.5" />
+          Retry
+        </button>
       </div>
     );
   }
@@ -81,6 +91,31 @@ export default function AnalyticsDashboardPage() {
           <RefreshCw className="h-4 w-4" />
           Refresh Analytics
         </button>
+      </div>
+
+      {/* Runtime & Summary Strip */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+          <p className="text-xs font-medium text-slate-500">Total Feedback</p>
+          <p className="mt-1 text-2xl font-bold text-slate-900">{analytics.totalFeedback}</p>
+        </div>
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+          <p className="text-xs font-medium text-slate-500">Overall Average</p>
+          <p className="mt-1 text-2xl font-bold text-indigo-600">{analytics.averageRating} / 5</p>
+        </div>
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+          <p className="text-xs font-medium text-slate-500">Subjects Tracked</p>
+          <p className="mt-1 text-2xl font-bold text-slate-900">{analytics.subjectStats.length}</p>
+        </div>
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+          <p className="text-xs font-medium text-slate-500">Serving Lambda Version</p>
+          <p className="mt-1 text-2xl font-bold text-emerald-600">
+            v{analytics.runtimeInfo?.functionVersion || "$LATEST"}
+            <span className="ml-2 text-xs font-normal text-slate-500">
+              ({analytics.runtimeInfo?.environment || "dev"})
+            </span>
+          </p>
+        </div>
       </div>
 
       {/* Trend & Rating Split */}

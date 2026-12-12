@@ -2,64 +2,120 @@
   "Version": "2012-10-17",
   "Statement": [
     {
-      "Sid": "CampusPulseCloudFormationAndSAM",
+      "Sid": "CFNDevAppOnly",
       "Effect": "Allow",
       "Action": [
-        "cloudformation:CreateChangeSet",
         "cloudformation:CreateStack",
-        "cloudformation:DeleteChangeSet",
-        "cloudformation:DeleteStack",
-        "cloudformation:DescribeChangeSet",
-        "cloudformation:DescribeStackEvents",
-        "cloudformation:DescribeStackResources",
-        "cloudformation:DescribeStacks",
+        "cloudformation:UpdateStack",
+        "cloudformation:CreateChangeSet",
         "cloudformation:ExecuteChangeSet",
+        "cloudformation:DeleteChangeSet",
+        "cloudformation:DescribeStacks",
+        "cloudformation:DescribeStackEvents",
+        "cloudformation:DescribeStackResource",
+        "cloudformation:DescribeStackResources",
+        "cloudformation:DescribeChangeSet",
         "cloudformation:GetTemplate",
+        "cloudformation:TagResource"
+      ],
+      "Resource": [
+        "arn:aws:cloudformation:us-east-1:723237626872:stack/campuspulse-dev/*",
+        "arn:aws:cloudformation:us-east-1:723237626872:stack/aws-sam-cli-managed-default/*"
+      ]
+    },
+    {
+      "Sid": "CFNSamServerlessTransform",
+      "Effect": "Allow",
+      "Action": "cloudformation:CreateChangeSet",
+      "Resource": "arn:aws:cloudformation:us-east-1:aws:transform/Serverless-2016-10-31"
+    },
+    {
+      "Sid": "CFNCheck",
+      "Effect": "Allow",
+      "Action": [
         "cloudformation:GetTemplateSummary",
-        "cloudformation:ListStacks",
         "cloudformation:ValidateTemplate"
       ],
       "Resource": "*"
     },
     {
-      "Sid": "CampusPulseServerlessServices",
+      "Sid": "PassCloudFormationDeployRoleOnly",
       "Effect": "Allow",
-      "Action": [
-        "apigateway:*",
-        "cloudfront:*",
-        "cloudwatch:*",
-        "codebuild:*",
-        "codeconnections:*",
-        "codedeploy:*",
-        "codepipeline:*",
-        "cognito-idp:*",
-        "dynamodb:*",
-        "lambda:*",
-        "logs:*",
-        "s3:*",
-        "sns:*"
-      ],
-      "Resource": "*"
+      "Action": "iam:PassRole",
+      "Resource": "arn:aws:iam::723237626872:role/CampusPulse-CloudFormation-DeployRole",
+      "Condition": {
+        "StringEquals": {
+          "iam:PassedToService": "cloudformation.amazonaws.com"
+        }
+      }
     },
     {
-      "Sid": "CampusPulseIAMForSAMAndPipelineRoles",
+      "Sid": "S3SAMSourceBucketManage",
       "Effect": "Allow",
       "Action": [
-        "iam:AttachRolePolicy",
-        "iam:CreateRole",
-        "iam:DeleteRole",
-        "iam:DeleteRolePolicy",
-        "iam:DetachRolePolicy",
-        "iam:GetRole",
-        "iam:GetRolePolicy",
-        "iam:ListAttachedUserPolicies",
-        "iam:ListGroupsForUser",
-        "iam:ListUserPolicies",
-        "iam:PassRole",
-        "iam:PutRolePolicy",
-        "iam:TagRole"
+        "s3:CreateBucket",
+        "s3:ListBucket",
+        "s3:GetBucketLocation",
+        "s3:GetBucketPolicy",
+        "s3:PutBucketPolicy",
+        "s3:GetBucketPublicAccessBlock",
+        "s3:PutBucketPublicAccessBlock",
+        "s3:GetEncryptionConfiguration",
+        "s3:PutEncryptionConfiguration",
+        "s3:GetBucketVersioning",
+        "s3:PutBucketVersioning",
+        "s3:GetLifecycleConfiguration",
+        "s3:PutLifecycleConfiguration",
+        "s3:PutBucketTagging"
       ],
-      "Resource": "*"
+      "Resource": "arn:aws:s3:::aws-sam-cli-managed-default-samclisourcebucket-*"
+    },
+    {
+      "Sid": "S3SAMSourceObjects",
+      "Effect": "Allow",
+      "Action": [
+        "s3:GetObject",
+        "s3:PutObject"
+      ],
+      "Resource": "arn:aws:s3:::aws-sam-cli-managed-default-samclisourcebucket-*/*"
+    },
+    {
+      "Sid": "S3DevFrontendBucketMetadata",
+      "Effect": "Allow",
+      "Action": [
+        "s3:ListBucket",
+        "s3:GetBucketLocation"
+      ],
+      "Resource": "arn:aws:s3:::campuspulse-frontend-dev-723237626872-us-east-1"
+    },
+    {
+      "Sid": "S3DevFrontendSync",
+      "Effect": "Allow",
+      "Action": [
+        "s3:GetObject",
+        "s3:PutObject",
+        "s3:DeleteObject"
+      ],
+      "Resource": "arn:aws:s3:::campuspulse-frontend-dev-723237626872-us-east-1/*"
+    },
+    {
+      "Sid": "CloudFrontInvalidateDev",
+      "Effect": "Allow",
+      "Action": [
+        "cloudfront:CreateInvalidation",
+        "cloudfront:GetInvalidation"
+      ],
+      "Resource": "arn:aws:cloudfront::723237626872:distribution/*"
+    },
+    {
+      "Sid": "CognitoDevAdminBootstrap",
+      "Effect": "Allow",
+      "Action": [
+        "cognito-idp:AdminCreateUser",
+        "cognito-idp:AdminGetUser",
+        "cognito-idp:AdminAddUserToGroup"
+      ],
+      "Resource": "arn:aws:cognito-idp:us-east-1:723237626872:userpool/*"
     }
   ]
 }
