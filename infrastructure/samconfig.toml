@@ -33,4 +33,4 @@ region = "us-east-1"
 confirm_changeset = true
 capabilities = "CAPABILITY_AUTO_EXPAND"
 role_arn = "arn:aws:iam::723237626872:role/CampusPulse-CloudFormation-DeployRole"
-parameter_overrides = "Environment=dev LogRetentionDays=14 CorsAllowedOrigin=*"
+parameter_overrides = "Environment=dev DeploymentPreferenceType=Canary10Percent5Minutes LogRetentionDays=14 CorsAllowedOrigin=*"

@@ -83,3 +83,14 @@ aws cloudwatch set-alarm-state `
   --state-reason "Reset after demo" `
   --region us-east-1
 ```
+
+---
+
+## 4. Verified Live DEV CodeDeploy Evidence (`campuspulse-dev`, `2026-12-12`)
+
+- **Application:** `campuspulse-dev-ServerlessDeploymentApplication-3y9UHGgDf7YP`
+- **Deployment Config:** `CodeDeployDefault.LambdaCanary10Percent5Minutes` (`10%` for `5 minutes`, `TimeBasedCanary`)
+- **Promoted Canary Deployments (`Succeeded`):** `d-XF5F02XBN` (`CreateFeedback`), `d-3DZJ8WP1B` (`GetFeedback`), `d-OBJRK3XBN` (`UpdateFeedback`), `d-24Z7V4XBN` (`DeleteFeedback`), `d-L3XYD9XBN` (`GetAnalytics`)
+- **Controlled `ALARM_ACTIVE` Rollback Verification:** `d-T227E8XBN` (`GetAnalytics` `90% v5 / 10% v6` -> `CampusPulse-GetAnalytics-Errors-dev` `ALARM` -> `Stopped` in 20s -> `100% v5` restored)
+- **Inspection Command:** `./scripts/canary-demo.ps1 -Environment dev -Region us-east-1`
+- See [`docs/cicd-and-canary-evidence.md`](cicd-and-canary-evidence.md) for full outputs.

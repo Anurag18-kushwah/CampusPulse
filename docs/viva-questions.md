@@ -57,11 +57,11 @@ Each function's `DeploymentPreference.TriggerConfigurations` subscribes to `Depl
 ### 18. Why is the CI/CD pipeline defined in a separate `infrastructure/pipeline.yaml` template?
 Separating the pipeline stack (`campuspulse-pipeline`) from application stacks (`campuspulse-dev`, `campuspulse-prod`) prevents the pipeline from destroying or recreating itself whenever application code changes.
 
-### 19. Why does CampusPulse use AWS CodeConnections instead of GitHub Personal Access Tokens (PATs)?
-CodeConnections uses the official GitHub App OAuth integration managed by AWS, eliminating long-lived static secrets or PATs in CloudFormation templates or CodeBuild scripts.
+### 19. How does CampusPulse authenticate CI/CD to AWS without storing long-lived AWS IAM access keys or GitHub PATs?
+CampusPulse uses **GitHub Actions OIDC (`token.actions.githubusercontent.com`)** assuming `CampusPulse-GitHubActions-SourceRole` (scoped via `aud: sts.amazonaws.com` and `sub` to `Anurag18-kushwah/CampusPulse`), eliminating static IAM access keys. For AWS CodePipeline, `infrastructure/pipeline.yaml` uses versioned S3 (`source/CampusPulse.zip`) + EventBridge (`CampusPulse-S3Source-PipelineTrigger`) and also retains support for AWS CodeConnections OAuth.
 
-### 20. What happens in Stage 2 (`BuildAndTest`) of CodePipeline?
-CodeBuild executes `buildspec.yml`: installs dependencies via `npm ci`, runs ESLint and Vitest unit/integration tests for both backend and frontend, validates the SAM template, runs `sam build` and `sam package` to upload Lambda artifacts to S3, and verifies `npm run build` for React. Any failure stops the pipeline before `DeployDev`.
+### 20. How do GitHub Actions and AWS CodePipeline divide CI/CD work in this account?
+GitHub Actions (`.github/workflows/deploy-source.yml`) runs ESLint, 25 Vitest unit/integration tests, secret scanning, `npm audit`, `sam validate --lint`, `sam build`, DEV SAM deployment (triggering native CodeDeploy `Canary10Percent5Minutes`), Amplify Hosting publish, and live API/UI integration checks. AWS CodePipeline (`CampusPulse-CICD-Pipeline`) triggers Stage 1 (`S3Source`) via EventBridge; Stage 2 (`BuildAndTest`) is defined in `buildspec.yml` and awaits an AWS CodeBuild concurrency quota increase (`L-9D07B6EF` is currently `0.0`).
 
 ### 21. Why did you add a `ManualApproval` stage before `DeployProd`?
 Continuous delivery to production benefits from a human gate after verifying `dev` integration tests, ensuring team sign-off before initiating a production Canary rollout and notifying reviewers via SNS.

@@ -6,16 +6,13 @@
 
 ---
 
+> **Updated Final Audit (`2026-12-12` post-account-upgrade):** AWS CodeDeploy is now **UNBLOCKED and LIVE VERIFIED** on `campuspulse-dev`. See [`docs/final-evaluation-matrix.md`](final-evaluation-matrix.md) and [`docs/cicd-and-canary-evidence.md`](cicd-and-canary-evidence.md) for the authoritative 70-mark matrix and native CodeDeploy deployment IDs (`d-XF5F02XBN`–`d-L3XYD9XBN`, rollback `d-T227E8XBN`).
+
 ## 1. Clear Distinction of Implementation, Workarounds & Blockers
 
-1. **CodeDeploy-Managed Canary (`Canary10Percent5Minutes`) — BLOCKED BY AWS ACCOUNT**
-   - Defined in IaC (`infrastructure/template.yaml`: `AutoPublishAlias: live`, `DeploymentPreference.Type: Canary10Percent5Minutes`, per-Lambda CloudWatch Error Alarms, and SNS `DeploymentFailure`/`DeploymentRollback` triggers using `CampusPulse-CodeDeploy-Lambda-Role`).
-   - **Root-Cause Investigation (`2026-12-12`):**
-     - `aws deploy list-applications --region us-east-1` → `SubscriptionRequiredException: The AWS Access Key Id needs a subscription for the service`
-     - `aws deploy list-applications --region us-west-2` → `SubscriptionRequiredException` (proves **not** regional)
-     - `aws deploy get-deployment-config --deployment-config-name CodeDeployDefault.LambdaCanary10Percent5Minutes --region us-east-1` → `SubscriptionRequiredException`
-     - `aws iam simulate-principal-policy` on `CampusPulse-Admin` (`AdministratorAccess`, no permissions boundary) → `allowed` for `codedeploy:CreateApplication`, `codedeploy:ListApplications`, `codedeploy:GetDeploymentConfig` (proves **not** IAM)
-   - **Conclusion:** This is an **AWS account-level service activation/verification restriction** on account `723237626872`. Until AWS Support enables CodeDeploy, mandatory UC06 CodeDeploy Canary execution is **NOT satisfied**.
+1. **Native AWS CodeDeploy Canary (`CodeDeployDefault.LambdaCanary10Percent5Minutes`) — LIVE VERIFIED ON `campuspulse-dev` (POST-UPGRADE)**
+   - Defined in IaC (`infrastructure/template-backend.yaml` & `infrastructure/template.yaml`: `AutoPublishAlias: live`, `DeploymentPreference.Type: Canary10Percent5Minutes`, per-Lambda CloudWatch Error Alarms, and SNS `DeploymentFailure`/`DeploymentRollback` triggers using `CampusPulse-CodeDeploy-Lambda-Role`).
+   - **Verified Live (`2026-12-12`):** All 5 Lambda deployments (`d-XF5F02XBN`, `d-3DZJ8WP1B`, `d-OBJRK3XBN`, `d-24Z7V4XBN`, `d-L3XYD9XBN`) shifted `90/10` for 5 minutes and promoted `:live` to `100%` `v4`/`v5` (`Succeeded`). Controlled `ALARM_ACTIVE` automatic rollback (`d-T227E8XBN`) stopped within 20s and restored `CampusPulse-GetAnalytics-dev:live` to `100% v5`.
 
 2. **Custom Native Lambda Weighted-Alias Canary & Rollback — VERIFIED LIVE (SUPPLEMENTARY / ALTERNATIVE TO CODEDEPLOY)**
    - `scripts/custom-lambda-canary.sh` (executed in GitHub Actions run `48971090811` job `150622689594` and controlled rollback test) demonstrated automated weighted-alias canary on `CampusPulse-GetAnalytics-dev:live`: shifted `90%` `v3` / `10%` `v4` (`AdditionalVersionWeights: {"4": 0.1}`), executed 30 live invocations (`27` `v3` / `3` `v4`, 0 errors), monitored `CampusPulse-Api5XX-dev` & `CampusPulse-GetAnalytics-Errors-dev` (`OK`), and promoted `:live` to `100%` `v4`. Controlled `ALARM` rollback simulation also passed (`90/10` -> `ALARM` -> `100% v3` verified via `get-alias` -> alarm reset to `OK`). *(Preserves earlier `scripts/canary-traffic-shift-demo.ps1` `29` v2 / `1` v3 evidence.)*
@@ -46,36 +43,29 @@
 | **1. CRUD API (API Gateway + Lambda + DynamoDB)** | `backend/functions/*` (5 Lambdas), `backend/shared/*`, `infrastructure/template-backend.yaml` | `dlrsvully7` (`https://dlrsvully7.execute-api.us-east-1.amazonaws.com/dev`), `CampusPulse-Feedback-dev` (3 GSIs), Cognito `us-east-1_ICVNRZevu`; live `USER_PASSWORD_AUTH` + `POST`, `GET` list, `GET` by ID, `PUT`, `GET /analytics` (`totalFeedback=9`, `averageRating=4.89`), `DELETE` cleanup (`e3aecbb3-0963-4b8e-996f-d7c67df237ca`); existing data untouched | **Verified Live (Full CRUD + Auth)** |
 | **2. Infrastructure as Code (AWS SAM / CloudFormation)** | `infrastructure/template.yaml`, `infrastructure/template-backend.yaml`, `infrastructure/bootstrap-roles.yaml`, `infrastructure/pipeline.yaml` | `campuspulse-iam-bootstrap` (`UPDATE_COMPLETE`), `campuspulse-dev` (`CREATE_COMPLETE`), `campuspulse-pipeline` (`CREATE_COMPLETE`) | **Verified Live** |
 | **3. Lambda Aliases and Versions** | `AutoPublishAlias: live` in SAM templates | All 5 Dev Lambdas publish immutable versions (`2`, `3`) with `:live` alias | **Verified Live** |
-| **4. CodeDeploy Canary (`Canary10Percent5Minutes`)** | `DeploymentPreference` in `infrastructure/template.yaml` + `CampusPulse-CodeDeploy-Lambda-Role` | **BLOCKED** by AWS account `SubscriptionRequiredException`. Supplementary Lambda `:live` 90/10 traffic shift & rollback verified via `scripts/canary-traffic-shift-demo.ps1` | **Blocked by AWS (CodeDeploy)** |
+| **4. CodeDeploy Canary (`Canary10Percent5Minutes`)** | `DeploymentPreference` in `infrastructure/template-backend.yaml` & `infrastructure/template.yaml` + `CampusPulse-CodeDeploy-Lambda-Role` | **VERIFIED LIVE (`campuspulse-dev`):** `d-XF5F02XBN`, `d-3DZJ8WP1B`, `d-OBJRK3XBN`, `d-24Z7V4XBN`, `d-L3XYD9XBN` (`Succeeded`); rollback `d-T227E8XBN` (`ALARM_ACTIVE` -> `100% v5`) | **Verified Live** |
 | **5. CodePipeline Automation & Traffic Shifting** | `.github/workflows/deploy-source.yml`, `.github/workflows/deploy-prod.yml`, `infrastructure/pipeline.yaml`, `scripts/custom-lambda-canary.sh` | GitHub Actions run `48971090811` (all 5 jobs **SUCCESS**); CodePipeline execution `2a03ded0-748a-4753-bece-bb24e6438dd5` `Source` **SUCCEEDED**; CodeBuild `BuildAndTest` **BLOCKED** by account concurrency quota `0.0` (`L-9D07B6EF`) | **GitHub Actions Verified / CodeBuild Quota Blocked** |
 | **Supporting Tools (SAM CLI, Postman, Git)** | `docs/CampusPulse.postman_collection.json`, `infrastructure/samconfig.toml`, Git `main` | `sam validate --lint` passed; Postman collection & verification scripts ready | **Verified** |
 | **Public Frontend Hosting (Additional Req.)** | `frontend/` (React 19 + Vite 6 + Tailwind v4), `buildspec-deploy-frontend.yml` | CloudFront blocked (`AccessDenied: account verification`); **AWS Amplify Hosting** live at `https://main.daho2asq5lw8c.amplifyapp.com` | **Verified Live** |
 
 ---
 
-## 3. Rubric Evaluation & Honest Estimated Marks (Out of 70)
+## 3. Authoritative Evaluation Matrix Reference
 
-| # | Criterion | Max | Existing & Improved Work | Actual Evidence | Honest Est. |
-|---|---|---|---|---|---|
-| 1 | **Problem Understanding & Architecture Design** | 8 | Serverless architecture, Well-Architected justification, Mermaid diagrams updated for Amplify + CloudFront fallback | `docs/architecture.md`, `docs/presentation.md` | **7 / 8** |
-| 2 | **Correct Implementation of AWS Services** | 12 | API Gateway, 5 Lambdas, DynamoDB (3 GSIs), Cognito (`USER_PASSWORD_AUTH` + full live CRUD + `totalFeedback=9`/`averageRating=4.89`), SNS, CloudWatch, CodePipeline S3 Source, Amplify working live; **deducted because mandatory CodeDeploy & optional CloudFront are blocked by AWS account verification** | Live API (`200/201/400/401` + authenticated CRUD cleanup `e3aecbb3-0963-4b8e-996f-d7c67df237ca`), Amplify (`200`), Lambda `:live` 90/10 custom canary | **10 / 12** |
-| 3 | **Infrastructure as Code & Automation** | 10 | Modular CFN/SAM (`bootstrap-roles.yaml`, `template.yaml`, `template-backend.yaml`, `pipeline.yaml`, `params/*.json`, `samconfig.toml`) | All 3 stacks deployed via CFN/SAM; `campuspulse-dev` deployed via GitHub Actions `48971090811` | **9 / 10** |
-| 4 | **CI/CD Pipeline & Deployment Strategy** | 10 | Full GitHub Actions OIDC CI/CD (`48971090811`, all 5 jobs green), CodePipeline `Source` (`2a03ded0`), custom weighted-alias canary (`90/10` -> `100% v4`) + controlled `ALARM` rollback verified; **deducted because AWS CodeBuild concurrency quota (`0.0`) & CodeDeploy are blocked** | Run `48971090811` + `2a03ded0` `Source` Succeeded + `scripts/custom-lambda-canary.sh` | **8 / 10** |
-| 5 | **Security & DevSecOps Practices** | 8 | Permissions Boundary, 5 per-function Lambda roles, Cognito + Lambda RBAC, Zod sanitization, SHA-256 anonymization, SSE, OAuth CodeConnections, secret scan & `npm audit` | `0` secrets found, `0` critical runtime CVEs, `401` on unauth routes | **7 / 8** |
-| 6 | **Monitoring, Logging & Reliability** | 7 | `CampusPulse-dev` dashboard, 8 CloudWatch alarms, structured redacted JSON logs (14/30d retention), X-Ray tracing, SNS `CampusPulse-Alerts-dev`, alarm `ALARM` -> rollback -> `OK` verified | `aws cloudwatch describe-alarms` verified | **6 / 7** |
-| 7 | **Cost Awareness & Resource Hygiene** | 3 | Pay-per-request DynamoDB, zero NAT/EC2/RDS, log retention, 30-day S3 lifecycle, documented cleanup plan | `docs/cost-guide.md` (`~$0.00-$1.50/mo`) | **3 / 3** |
-| 8 | **Documentation & Version Control** | 5 | Comprehensive `README.md`, `docs/*`, Postman collection, clean `.gitignore`, `main` pushed (`c75a743`) | `docs/CampusPulse.postman_collection.json`, `git ls-remote origin` | **5 / 5** |
-| 9 | **Demonstration & Viva** | 7 | Live Amplify HTTPS portal (desktop & mobile verified), live authenticated Admin CRUD + analytics (`totalFeedback=9`, `averageRating=4.89`), 32 viva Q&As, demo script, canary & verification scripts ready | `docs/demo-script.md`, `docs/viva-questions.md`, `e3aecbb3-0963-4b8e-996f-d7c67df237ca` | **7 / 7** |
-| | **TOTAL** | **70** | | | **62 / 70** |
+> See [`docs/final-evaluation-matrix.md`](final-evaluation-matrix.md) for the authoritative 70-mark rubric evaluation across all 9 criteria (updated after native AWS CodeDeploy unblocking, `zod@^4.6.7` security remediation, and safe resource tagging).
+
+Summary of remaining external dependencies (outside code/repo control):
+- **AWS CodeBuild Concurrency Quota (`L-9D07B6EF = 0.0`):** Support Case **`179709868000792`** (`CASE_OPENED`, requested `2.0`). GitHub Actions OIDC remains the active end-to-end CI/CD pipeline.
+- **SNS Email Subscriptions (`0` confirmed):** `CampusPulse-Alerts-dev` and `CampusPulse-Pipeline-Approvals` await owner email subscription & inbox confirmation.
+- **Optional CloudFront / `campuspulse-prod`:** Amplify Hosting (`https://main.daho2asq5lw8c.amplifyapp.com`) serves the public HTTPS frontend; `campuspulse-prod` is intentionally withheld pending owner approval.
 
 ---
 
-## 4. Required AWS Support & Service Quota Actions (Account `723237626872`)
+## 4. AWS Support & Service Quota Status (Account `723237626872`)
 
-Open an AWS Support case (`Account and Billing` -> `Service Activation / Account Verification`) at `https://console.aws.amazon.com/support/home#/` for account `723237626872`, and request the following:
-1. **AWS CodeBuild Concurrent Builds Quota (`L-9D07B6EF`):** Raise `Concurrently running builds for Linux/Small environment` in `us-east-1` from `0.0` to `2` (currently failing with `AccountLimitExceededException: Cannot have more than 0 builds in queue for the account. The account's limit of concurrently running builds is 0 for this build's environment type and compute type.`).
-2. **AWS CodeDeploy:** `An error occurred (SubscriptionRequiredException) when calling the ListApplications operation: The AWS Access Key Id needs a subscription for the service`
-3. **Amazon CloudFront (optional — Amplify Hosting is active):** `AccessDenied: Your account must be verified before you can add new CloudFront resources.`
+1. **AWS CodeBuild Concurrent Builds Quota (`L-9D07B6EF`) — `CASE_OPENED`:** Quota increase from `0.0` to `2` in `us-east-1` has already been requested (`RequestId: 5c38ed2c31b144e093e928db5f631c0bONLJBoLE`, AWS Support Case **`179709868000792`**, status `CASE_OPENED` on `2026-12-12`). Do not submit duplicate requests while AWS Support reviews it.
+2. *(Resolved on `2026-12-12` after account upgrade)* **AWS CodeDeploy** is active (`d-XF5F02XBN`–`d-L3XYD9XBN` and rollback `d-T227E8XBN` verified live).
+3. **Amazon CloudFront (optional — Amplify Hosting is active):** Previously returned `AccessDenied: Your account must be verified before you can add new CloudFront resources.`; Amplify Hosting (`daho2asq5lw8c`) fulfills public HTTPS SPA hosting.
 
 ---
 

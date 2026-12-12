@@ -83,6 +83,13 @@ sam build -t infrastructure/template.yaml
 
 ## Documentation Index
 
+- [Final 70-Mark Evaluation Matrix](docs/final-evaluation-matrix.md)
+- [CI/CD & Native CodeDeploy Canary Evidence](docs/cicd-and-canary-evidence.md)
+- [Well-Architected Pillar Mapping & VPC Justification](docs/well-architected-mapping.md)
+- [Security & DevSecOps Evidence](docs/security-evidence.md)
+- [AWS Resource Inventory, Tag Audit & Cleanup Plan](docs/final-aws-resource-inventory.md)
+- [Cost Estimation & Resource Management](docs/cost-estimation.md)
+- [Final Teacher Demo Checklist](docs/final-demo-checklist.md)
 - [Architecture & Data Flow](docs/architecture.md)
 - [UC06 Evaluation Mapping & Evidence](docs/uc06-evaluation-evidence.md)
 - [Security & DevSecOps Scan Report](docs/security-scan-report.md)
@@ -105,10 +112,11 @@ sam build -t infrastructure/template.yaml
 - **Dev API Gateway Endpoint:** `https://dlrsvully7.execute-api.us-east-1.amazonaws.com/dev`
 - **CI/CD Pipeline:**
   - **Primary Working CI/CD (GitHub Actions OIDC):** Run `48971090811` (`https://github.com/Anurag18-kushwah/CampusPulse/actions/runs/48971090811`) — **ALL 5 JOBS PASSED** (CI Quality Gates, S3 Source Sync, Dev SAM Deploy, Amplify Hosting Publish, Custom Weighted-Alias Canary + Live Integration Tests).
-  - **AWS CodePipeline (`CampusPulse-CICD-Pipeline`):** S3 Source (`source/CampusPulse.zip` via EventBridge) verified **Succeeded** (`2a03ded0-748a-4753-bece-bb24e6438dd5`); `BuildAndTest` blocked by AWS account CodeBuild concurrency quota `0.0` (`L-9D07B6EF`).
+  - **AWS CodePipeline (`CampusPulse-CICD-Pipeline`):** S3 Source (`source/CampusPulse.zip` via EventBridge) verified **Succeeded** (`b5728f0b-95b3-4f66-80a3-31898ebaa759`, `2a03ded0-748a-4753-bece-bb24e6438dd5`); `BuildAndTest` blocked by AWS account CodeBuild concurrency quota `0.0` (`L-9D07B6EF`).
 - [x] Student Feedback Submission & API Smoke Checks (`200` / `201` / `400` / `401`)
 - [x] Authenticated Cognito Admin Live Verification (`USER_PASSWORD_AUTH` + `POST`, `GET` list, `GET` by ID, `PUT`, `GET /analytics` `totalFeedback=9`, `averageRating=4.89`, `DELETE` cleanup of `e3aecbb3-0963-4b8e-996f-d7c67df237ca`; existing data untouched)
 - [x] Public HTTPS Frontend Live Browser Verification (`/`, `/feedback`, `/admin/login`, `/admin/dashboard` redirect across desktop & mobile)
-- [x] Custom Native Lambda `:live` Weighted-Alias Canary (`90% v3` / `10% v4` -> `100% v4`) & Controlled CloudWatch `ALARM` Rollback (`scripts/custom-lambda-canary.sh`)
+- [x] **Native AWS CodeDeploy `CodeDeployDefault.LambdaCanary10Percent5Minutes` Verified Live on `campuspulse-dev`:** 5 `Succeeded` canary deployments (`d-XF5F02XBN`, `d-3DZJ8WP1B`, `d-OBJRK3XBN`, `d-24Z7V4XBN`, `d-L3XYD9XBN`, `90/10` -> `100%` `v4`/`v5`) + controlled `ALARM_ACTIVE` automatic rollback (`d-T227E8XBN` -> `100% v5`)
+- [x] Custom Native Lambda `:live` Weighted-Alias Canary Fallback (`scripts/custom-lambda-canary.sh`) & Controlled CloudWatch `ALARM` Rollback
 - [x] GitHub Actions CI/CD End-to-End Execution on Dev (`48971090811`)
-- [ ] Production Stack (`campuspulse-prod`) + CodeDeploy `Canary10Percent5Minutes` (held pending manual approval; CodeDeploy requires AWS Support activation)
+- [ ] Production Stack (`campuspulse-prod`) (held intentionally pending manual approval)

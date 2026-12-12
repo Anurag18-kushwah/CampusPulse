@@ -59,23 +59,32 @@ aws cloudformation deploy `
 
 ### Step 1: Validate & Build SAM Application
 ```powershell
-sam validate -t infrastructure/template.yaml
+# Active Dev backend template (Amplify Hosting serves the SPA while CloudFront/CodeDeploy are account-blocked)
+sam validate -t infrastructure/template-backend.yaml --lint
+sam build -t infrastructure/template-backend.yaml
+
+# Full UC06 template (includes CloudFront OAC + CodeDeploy Canary10Percent5Minutes)
+sam validate -t infrastructure/template.yaml --lint
 sam build -t infrastructure/template.yaml
 ```
 
-### Step 2: Deploy Development Stack (`campuspulse-dev`)
+### Step 2: Repeatable Development Stack Deployment (`campuspulse-dev`)
+Automated CI/CD deploys `campuspulse-dev` on every push to `main` via [`.github/workflows/deploy-source.yml`](../.github/workflows/deploy-source.yml). To run a repeatable manual Dev deployment locally:
 ```powershell
-sam deploy --config-file infrastructure/samconfig.toml --config-env dev
+sam build -t infrastructure/template-backend.yaml
+sam deploy --config-file infrastructure/samconfig.toml --config-env dev-backend
 ```
-> **Note:** `CampusPulse-Dev-Deployer-Policy` must allow `cloudformation:CreateChangeSet` on `arn:aws:cloudformation:us-east-1:aws:transform/Serverless-2016-10-31` and `cloudformation:DescribeStackResource` on `aws-sam-cli-managed-default` / `campuspulse-dev` (included in `infrastructure/policies/deployer-iam-policy.json`).
+> **Note:** `campuspulse-dev` currently uses `infrastructure/template-backend.yaml` because AWS account `723237626872` blocks CloudFront creation (`AccessDenied`) and CodeDeploy (`SubscriptionRequiredException`). Once AWS Support activates both services, switch to `--config-env dev` / `infrastructure/template.yaml`.
 
-Wait for `CREATE_COMPLETE` and capture stack outputs:
+Wait for `CREATE_COMPLETE` / `UPDATE_COMPLETE` and capture stack outputs:
 ```powershell
-aws cloudformation describe-stacks --stack-name campuspulse-dev --query "Stacks[0].Outputs" --output table
+aws cloudformation describe-stacks --stack-name campuspulse-dev --region us-east-1 --query "Stacks[0].Outputs" --output table
 ```
 
-### Step 3: Deploy Production Stack (`campuspulse-prod`, with Canary)
+### Step 3: Production Stack (`campuspulse-prod` — Held Pending Approval)
+> **Safety Gate:** Do **NOT** deploy `campuspulse-prod` without explicit project-owner approval. Production workflow [`.github/workflows/deploy-prod.yml`](../.github/workflows/deploy-prod.yml) requires manual confirmation (`DEPLOY_PROD`) and GitHub `production` environment approval.
 ```powershell
+# For full CodeDeploy Canary10Percent5Minutes (once CodeDeploy is activated by AWS Support):
 sam deploy --config-file infrastructure/samconfig.toml --config-env prod
 ```
 This configures `DeploymentPreferenceType=Canary10Percent5Minutes`, DynamoDB PITR & Deletion Protection, and 30-day CloudWatch log retention.
@@ -96,41 +105,38 @@ Run the helper script with your deployed stack name and administrator email:
 
 ---
 
-## 5. Deploying Frontend to Private S3 + CloudFront
+## 5. Deploying Frontend (AWS Amplify Hosting / Optional CloudFront)
 
+### Active Path: AWS Amplify Hosting (`daho2asq5lw8c`)
+GitHub Actions automatically builds `frontend/dist` with live `campuspulse-dev` outputs and publishes to `https://main.daho2asq5lw8c.amplifyapp.com` via `aws amplify create-deployment` + `start-deployment`.
+
+### Optional Path (Once CloudFront Account Verification Is Approved): Private S3 + CloudFront
 ```powershell
-# Build with production environment variables in frontend/.env.production
 cd frontend
 npm run build
 cd ..
 
-# Sync static assets to the private S3 bucket from stack outputs
 aws s3 sync frontend/dist s3://<FrontendBucketName> --delete `
   --cache-control "public,max-age=31536000,immutable" --exclude "index.html"
 aws s3 cp frontend/dist/index.html s3://<FrontendBucketName>/index.html `
   --cache-control "no-cache,no-store,must-revalidate"
-
-# Invalidate CloudFront edge cache
 aws cloudfront create-invalidation --distribution-id <CloudFrontDistributionId> --paths "/*"
 ```
 
 ---
 
 ## 6. SNS Email Subscription Setup
-If you passed `AlertEmail=you@example.com` during deployment, check your inbox for the **AWS Notification - Subscription Confirmation** email and click **Confirm subscription**. Without confirmation, SNS will not deliver rollback or alarm emails.
+Currently `CampusPulse-Alerts-dev` has `0` subscriptions. To receive alarm and deployment alerts at your own email:
+```powershell
+aws sns subscribe `
+  --topic-arn arn:aws:sns:us-east-1:723237626872:CampusPulse-Alerts-dev `
+  --protocol email `
+  --notification-endpoint your-email@example.com `
+  --region us-east-1
+```
+Check your inbox for **AWS Notification - Subscription Confirmation** and click **Confirm subscription**.
 
 ---
 
-## 7. Cleanup Guide (After Evaluation)
-To avoid ongoing storage charges once the semester evaluation is complete:
-1. Empty the private S3 buckets (frontend buckets and pipeline artifact bucket).
-2. Disable DynamoDB deletion protection on `campuspulse-prod` if enabled:
-   ```powershell
-   aws dynamodb update-table --table-name CampusPulse-Feedback-prod --no-deletion-protection-enabled
-   ```
-3. Delete CloudFormation stacks:
-   ```powershell
-   aws cloudformation delete-stack --stack-name campuspulse-dev
-   aws cloudformation delete-stack --stack-name campuspulse-prod
-   aws cloudformation delete-stack --stack-name campuspulse-pipeline
-   ```
+## 7. Safe Post-Demo Cleanup Guide (Execute ONLY AFTER Final Evaluation)
+Follow the verified step-by-step teardown commands (including Amplify app deletion and emptying versioned S3 buckets before deleting `campuspulse-pipeline`, `campuspulse-dev`, and `campuspulse-iam-bootstrap`) in [final-aws-resource-inventory.md](final-aws-resource-inventory.md#3-safe-post-demo-cleanup-checklist-execute-only-after-final-evaluation).

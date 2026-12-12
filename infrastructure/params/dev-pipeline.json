@@ -1,6 +1,7 @@
 {
   "Parameters": {
     "Environment": "dev",
+    "DeploymentPreferenceType": "Canary10Percent5Minutes",
     "LogRetentionDays": "14",
     "CorsAllowedOrigin": "*"
   }

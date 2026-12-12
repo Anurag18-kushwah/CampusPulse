@@ -3,11 +3,11 @@
 ## Part A: Live Evaluation Demo Script (5–8 Minutes)
 
 ### 1. Problem Statement & Architecture Introduction (~1 min)
-- **Talk Track**: CampusPulse replaces manual paper/spreadsheet college feedback with an end-to-end serverless AWS platform (`React 19 + Vite 6 + Tailwind v4`, `API Gateway REST`, `5 Node.js 22.x Lambdas`, `DynamoDB + 3 GSIs`, `Cognito`, `S3 + CloudFront OAC`, `CloudWatch`, `SNS`, `CodeDeploy`).
+- **Talk Track**: CampusPulse replaces manual paper/spreadsheet college feedback with an end-to-end serverless AWS platform (`React 19 + Vite 6 + Tailwind v4`, `AWS Amplify Hosting`, `API Gateway REST`, `5 Node.js 22.x Lambdas`, `DynamoDB + 3 GSIs`, `Cognito`, `CloudWatch`, `SNS`, `AWS CodeDeploy Canary10Percent5Minutes`, `GitHub Actions OIDC`, and `S3 + EventBridge + CodePipeline`).
 - **Show**: [architecture.md](architecture.md) system & data flow diagrams.
 
 ### 2. Public Student Feedback Portal (~1.5 min)
-- **Action**: Open the deployed CloudFront HTTPS URL (`https://<distribution-id>.cloudfront.net/feedback`).
+- **Action**: Open the deployed Amplify HTTPS URL (`https://main.daho2asq5lw8c.amplifyapp.com/feedback`).
 - **Action**: Select Subject (`Cloud Computing & DevOps`), Faculty (`Dr. Ananya Sharma`), Rating (`5` stars), Comments, and an optional Student Roll Number (`2024CS042`).
 - **Expected Result**: Form submits `POST /feedback` without login, displays confirmation card with a generated UUID `feedbackId`, and stores `studentId` as a SHA-256 `anon_<16-hex>` hash (never returned in the response).
 - **Action**: Attempt an invalid submission (e.g., empty rating or short comment) to show client + Zod backend validation (`HTTP 400`).
@@ -28,9 +28,9 @@
 - **Expected Result**: Recharts renders Rating Distribution, Subject-wise Average Rating, Faculty Performance, and Daily Submission Trends computed by `GetAnalytics` querying `EntityCreatedAtIndex` with projection.
 
 ### 6. Least-Privilege IAM, SAM IaC & CloudWatch Observability (~1 min)
-- **Show**: `infrastructure/bootstrap-roles.yaml` (5 isolated Lambda roles + `CampusPulse-CloudFormation-DeployRole` with `CampusPulse-Deployer-PermissionsBoundary` denying `iam:CreateRole` and `cloudformation:DeleteStack`).
+- **Show**: [`infrastructure/bootstrap-roles.yaml`](../infrastructure/bootstrap-roles.yaml) (5 isolated Lambda roles + `CampusPulse-CloudFormation-DeployRole` with `CampusPulse-Deployer-PermissionsBoundary` denying `iam:CreateRole` and `cloudformation:DeleteStack`).
 - **Show**: CloudWatch Dashboard (`CampusPulse-dev`), Lambda log groups (`/aws/lambda/CampusPulse-*-dev`), and 8 CloudWatch alarms wired to `CampusPulse-Alerts-dev`.
-- **Explain**: Production uses `Canary10Percent5Minutes` with `AutoPublishAlias: live`; DEV uses `AllAtOnce` and CI/CD is intentionally deferred.
+- **Show**: GitHub Actions OIDC CI/CD (`deploy-source.yml`) + CodePipeline S3/EventBridge trigger (`CampusPulse-CICD-Pipeline`), and native AWS CodeDeploy `Canary10Percent5Minutes` on `campuspulse-dev` (`live` aliases shifting 90/10 with automatic CloudWatch alarm rollback).
 
 ---
 

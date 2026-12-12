@@ -6,7 +6,10 @@ const sanitizedString = (minLen, maxLen, fieldLabel) =>
   z.preprocess(
     (val) => (typeof val === "string" ? sanitizeText(val) : val),
     z
-      .string({ required_error: `${fieldLabel} is required` })
+      .string({
+        error: (issue) =>
+          issue.input === undefined ? `${fieldLabel} is required` : `${fieldLabel} must be a string`,
+      })
       .min(minLen, `${fieldLabel} must be at least ${minLen} characters`)
       .max(maxLen, `${fieldLabel} must be at most ${maxLen} characters`)
   );
@@ -16,8 +19,8 @@ export const createFeedbackSchema = z.object({
   faculty: sanitizedString(2, 120, "Faculty"),
   rating: z
     .number({
-      required_error: "Rating is required",
-      invalid_type_error: "Rating must be a number",
+      error: (issue) =>
+        issue.input === undefined ? "Rating is required" : "Rating must be a number",
     })
     .int("Rating must be a whole number")
     .min(MIN_RATING, `Rating must be at least ${MIN_RATING}`)
@@ -33,7 +36,7 @@ export const updateFeedbackSchema = z
     subject: sanitizedString(2, 120, "Subject").optional(),
     faculty: sanitizedString(2, 120, "Faculty").optional(),
     rating: z
-      .number({ invalid_type_error: "Rating must be a number" })
+      .number({ error: "Rating must be a number" })
       .int("Rating must be a whole number")
       .min(MIN_RATING, `Rating must be at least ${MIN_RATING}`)
       .max(MAX_RATING, `Rating must be at most ${MAX_RATING}`)
@@ -50,7 +53,10 @@ export const updateFeedbackSchema = z
   );
 
 export const feedbackIdSchema = z
-  .string({ required_error: "Feedback ID is required" })
+  .string({
+    error: (issue) =>
+      issue.input === undefined ? "Feedback ID is required" : "Feedback ID must be a string",
+  })
   .uuid("Feedback ID must be a valid UUID");
 
 export const listFeedbackQuerySchema = z.object({

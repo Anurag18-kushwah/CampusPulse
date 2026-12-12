@@ -5,7 +5,7 @@ import { BadRequestError } from "./validation.js";
 
 export function handleHandlerError(action, err, requestId) {
   if (err instanceof ZodError) {
-    const details = err.errors.map((issue) => ({
+    const details = err.issues.map((issue) => ({
       field: issue.path.join(".") || "body",
       message: issue.message,
     }));

@@ -251,7 +251,7 @@ jobs:
           role-to-assume: ${{ env.AWS_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
 
-      - name: Build and safely deploy Dev SAM stack
+      - name: Build and safely deploy Dev SAM stack (Native CodeDeploy Canary)
         run: |
           sam build -t infrastructure/template-backend.yaml
           sam deploy \
@@ -262,7 +262,7 @@ jobs:
             --s3-prefix "sam-artifacts/dev" \
             --role-arn "${CFN_DEPLOY_ROLE_ARN}" \
             --capabilities CAPABILITY_AUTO_EXPAND \
-            --parameter-overrides Environment=dev LogRetentionDays=14 CorsAllowedOrigin=* \
+            --parameter-overrides Environment=dev DeploymentPreferenceType=Canary10Percent5Minutes LogRetentionDays=14 CorsAllowedOrigin=* \
             --no-confirm-changeset \
             --no-fail-on-empty-changeset
 
@@ -386,10 +386,20 @@ jobs:
           test "$(curl -s -o /dev/null -w "%{http_code}" "${API_URL}/analytics")" = "401"
           echo "All live API & Amplify integration checks PASSED."
 
-      - name: Run Custom Weighted-Alias Lambda Canary (90/10 + Alarm Check)
+      - name: Verify Lambda Live Aliases & Alarm States
+        run: |
+          set -euo pipefail
+          for fn in CreateFeedback GetFeedback UpdateFeedback DeleteFeedback GetAnalytics; do
+            ALIAS_VER=$(aws lambda get-alias --function-name "CampusPulse-${fn}-dev" --name live --region "${AWS_REGION}" --query "FunctionVersion" --output text)
+            echo "CampusPulse-${fn}-dev:live -> v${ALIAS_VER}"
+          done
+          aws cloudwatch describe-alarms --alarm-name-prefix "CampusPulse-" --region "${AWS_REGION}" --query "MetricAlarms[].{Name:AlarmName,State:StateValue}" --output table
+
+      - name: Run Custom Weighted-Alias Fallback Drill (Manual Dispatch Only)
+        if: github.event_name == 'workflow_dispatch' && inputs.run_rollback_simulation == 'true'
         run: |
           chmod +x scripts/custom-lambda-canary.sh
-          SIMULATE_ROLLBACK="${{ inputs.run_rollback_simulation || 'false' }}" \
+          SIMULATE_ROLLBACK="true" \
           OBSERVATION_SECONDS=15 \
           SAMPLE_INVOCATIONS=30 \
           ./scripts/custom-lambda-canary.sh

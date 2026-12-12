@@ -3,8 +3,8 @@ Transform: AWS::Serverless-2016-10-31
 Description: >
   CampusPulse Backend-Only Dev Template - Deploys DynamoDB (with 3 GSIs),
   Cognito Admin RBAC, SNS Alerts, API Gateway REST API, 5 Node.js 22.x Lambda
-  functions (with live alias), and CloudWatch alarms/dashboard independently
-  while CloudFront and CodeDeploy account subscriptions are pending.
+  functions (with live alias + native AWS CodeDeploy Canary10Percent5Minutes),
+  and CloudWatch alarms/dashboard independently while CloudFront is pending.
 
 Parameters:
   Environment:
@@ -14,6 +14,16 @@ Parameters:
       - dev
       - prod
     Description: Deployment environment (dev or prod)
+
+  DeploymentPreferenceType:
+    Type: String
+    Default: Canary10Percent5Minutes
+    AllowedValues:
+      - AllAtOnce
+      - Canary10Percent5Minutes
+      - Canary10Percent10Minutes
+      - Linear10PercentEvery1Minute
+    Description: Native AWS CodeDeploy traffic shifting strategy for Lambda live aliases
 
   CorsAllowedOrigin:
     Type: String
@@ -25,6 +35,11 @@ Parameters:
     Default: 14
     AllowedValues: [7, 14, 30, 60, 90]
     Description: CloudWatch Logs retention period in days
+
+  AnalyticsRevision:
+    Type: String
+    Default: "1"
+    Description: Revision marker for GetAnalyticsFunction canary verification
 
   AlertEmail:
     Type: String
@@ -47,6 +62,7 @@ Globals:
     Environment:
       Variables:
         ENVIRONMENT: !Ref Environment
+        DEPLOYMENT_STRATEGY: !Ref DeploymentPreferenceType
         FEEDBACK_TABLE_NAME: !Ref FeedbackTable
         COGNITO_USER_POOL_ID: !Ref CampusPulseUserPool
         COGNITO_CLIENT_ID: !Ref CampusPulseUserPoolClient
@@ -257,6 +273,17 @@ Resources:
       Handler: functions/createFeedback/index.handler
       Description: Public endpoint to validate and store student feedback in DynamoDB
       Role: !Sub arn:aws:iam::${AWS::AccountId}:role/CampusPulse-Lambda-CreateFeedback-Role
+      DeploymentPreference:
+        Type: !Ref DeploymentPreferenceType
+        Role: !Sub arn:aws:iam::${AWS::AccountId}:role/CampusPulse-CodeDeploy-Lambda-Role
+        Alarms:
+          - !Ref CreateFeedbackErrorAlarm
+        TriggerConfigurations:
+          - TriggerEvents:
+              - DeploymentFailure
+              - DeploymentRollback
+            TriggerName: !Sub CreateFeedbackDeployAlert-${Environment}
+            TriggerTargetArn: !Ref AlertsTopic
       Events:
         PostFeedback:
           Type: Api
@@ -282,6 +309,17 @@ Resources:
       Handler: functions/getFeedback/index.handler
       Description: Admin endpoint to retrieve, filter, and paginate feedback records
       Role: !Sub arn:aws:iam::${AWS::AccountId}:role/CampusPulse-Lambda-GetFeedback-Role
+      DeploymentPreference:
+        Type: !Ref DeploymentPreferenceType
+        Role: !Sub arn:aws:iam::${AWS::AccountId}:role/CampusPulse-CodeDeploy-Lambda-Role
+        Alarms:
+          - !Ref GetFeedbackErrorAlarm
+        TriggerConfigurations:
+          - TriggerEvents:
+              - DeploymentFailure
+              - DeploymentRollback
+            TriggerName: !Sub GetFeedbackDeployAlert-${Environment}
+            TriggerTargetArn: !Ref AlertsTopic
       Events:
         ListFeedback:
           Type: Api
@@ -311,6 +349,17 @@ Resources:
       Handler: functions/updateFeedback/index.handler
       Description: Admin endpoint to update an existing feedback record
       Role: !Sub arn:aws:iam::${AWS::AccountId}:role/CampusPulse-Lambda-UpdateFeedback-Role
+      DeploymentPreference:
+        Type: !Ref DeploymentPreferenceType
+        Role: !Sub arn:aws:iam::${AWS::AccountId}:role/CampusPulse-CodeDeploy-Lambda-Role
+        Alarms:
+          - !Ref UpdateFeedbackErrorAlarm
+        TriggerConfigurations:
+          - TriggerEvents:
+              - DeploymentFailure
+              - DeploymentRollback
+            TriggerName: !Sub UpdateFeedbackDeployAlert-${Environment}
+            TriggerTargetArn: !Ref AlertsTopic
       Events:
         PutFeedback:
           Type: Api
@@ -334,6 +383,17 @@ Resources:
       Handler: functions/deleteFeedback/index.handler
       Description: Admin endpoint to delete a feedback record
       Role: !Sub arn:aws:iam::${AWS::AccountId}:role/CampusPulse-Lambda-DeleteFeedback-Role
+      DeploymentPreference:
+        Type: !Ref DeploymentPreferenceType
+        Role: !Sub arn:aws:iam::${AWS::AccountId}:role/CampusPulse-CodeDeploy-Lambda-Role
+        Alarms:
+          - !Ref DeleteFeedbackErrorAlarm
+        TriggerConfigurations:
+          - TriggerEvents:
+              - DeploymentFailure
+              - DeploymentRollback
+            TriggerName: !Sub DeleteFeedbackDeployAlert-${Environment}
+            TriggerTargetArn: !Ref AlertsTopic
       Events:
         DeleteFeedback:
           Type: Api
@@ -357,6 +417,20 @@ Resources:
       Handler: functions/getAnalytics/index.handler
       Description: Admin endpoint to compute subject, faculty, and rating analytics
       Role: !Sub arn:aws:iam::${AWS::AccountId}:role/CampusPulse-Lambda-GetAnalytics-Role
+      Environment:
+        Variables:
+          ANALYTICS_REVISION: !Ref AnalyticsRevision
+      DeploymentPreference:
+        Type: !Ref DeploymentPreferenceType
+        Role: !Sub arn:aws:iam::${AWS::AccountId}:role/CampusPulse-CodeDeploy-Lambda-Role
+        Alarms:
+          - !Ref GetAnalyticsErrorAlarm
+        TriggerConfigurations:
+          - TriggerEvents:
+              - DeploymentFailure
+              - DeploymentRollback
+            TriggerName: !Sub GetAnalyticsDeployAlert-${Environment}
+            TriggerTargetArn: !Ref AlertsTopic
       Events:
         GetAnalytics:
           Type: Api

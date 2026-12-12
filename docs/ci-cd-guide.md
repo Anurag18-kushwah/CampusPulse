@@ -41,14 +41,14 @@ flowchart LR
 
 ## 3. Pipeline Stage Details
 
-- **Stage 1 (`Source`)**: `S3Source` (`AWS` / `S3` / `1`) pulls `source/CampusPulse.zip` into `SourceArtifact` with `PollForSourceChanges: "false"`, triggered once per upload by EventBridge rule `CampusPulse-S3Source-PipelineTrigger`.
-- **Stage 2 (`BuildAndTest`)**: CodeBuild runs `buildspec.yml`:
+- **Stage 1 (`Source`)**: `S3Source` (`AWS` / `S3` / `1`) pulls `source/CampusPulse.zip` into `SourceArtifact` with `PollForSourceChanges: "false"`, triggered once per upload by EventBridge rule `CampusPulse-S3Source-PipelineTrigger` (verified `Succeeded` in `b5728f0b-95b3-4f66-80a3-31898ebaa759`).
+- **Stage 2 (`BuildAndTest`)**: CodeBuild runs `buildspec.yml` *(currently blocked in AWS CodePipeline by account concurrency quota `L-9D07B6EF = 0.0`; all build/lint/test/security checks execute cleanly on GitHub Actions OIDC `.github/workflows/deploy-source.yml`)*:
   - `npm ci` in `backend/` and `frontend/`
   - `npm run lint` and `npm test` (fails pipeline immediately on any error)
   - `sam validate --lint` and `sam build`
   - `sam package` uploads Lambda deployment ZIPs to the pipeline artifact S3 bucket and emits `packaged-template.yaml`
   - Verifies `frontend` `npm run build` succeeds
-- **Stage 3 (`DeployDev`)**: Deploys backend SAM stack `campuspulse-dev` via CloudFormation (`infrastructure/params/dev-pipeline.json`, `packaged-template.yaml`). Dev frontend is hosted on AWS Amplify Hosting (`daho2asq5lw8c`), with `buildspec-deploy-frontend.yml` available for automated Amplify builds/publishes.
-- **Stage 4 (`IntegrationTest`)**: CodeBuild runs `buildspec-integration-test.yml` against the live `campuspulse-dev` stack (`GET` Amplify `/` and `/feedback` `200`, `OPTIONS /feedback` CORS, `POST /feedback` `201`, invalid payload `400`, unauthorized `GET /feedback` and `GET /analytics` `401`).
-- **Stage 5 (`ProductionApproval`)**: Pauses for manual human sign-off and sends an SNS approval email.
-- **Stage 6 (`DeployProd`)**: Uses `CHANGE_SET_REPLACE` + `CHANGE_SET_EXECUTE` on `campuspulse-prod` (`infrastructure/params/prod-pipeline.json`), triggering CodeDeploy `Canary10Percent5Minutes` across all 5 Lambda `live` aliases, then publishes the production React bundle to the prod CloudFront distribution.
+- **Stage 3 (`DeployDev`)**: Deploys backend SAM stack `campuspulse-dev` via CloudFormation (`infrastructure/template-backend.yaml`, `DeploymentPreferenceType=Canary10Percent5Minutes`) triggering **native AWS CodeDeploy `CodeDeployDefault.LambdaCanary10Percent5Minutes`**. Dev frontend is hosted on AWS Amplify Hosting (`daho2asq5lw8c`), published automatically by GitHub Actions.
+- **Stage 4 (`IntegrationTest`)**: Runs live Amplify & API Gateway smoke tests (`GET` Amplify `/` and `/feedback` `200`, `OPTIONS /feedback` CORS, `POST /feedback` `201`, invalid payload `400`, unauthorized `GET /feedback` and `GET /analytics` `401`).
+- **Stage 5 (`ProductionApproval`)**: Pauses for manual human sign-off (CodePipeline `ManualApproval` + GitHub Actions `environment: production` in `.github/workflows/deploy-prod.yml`).
+- **Stage 6 (`DeployProd`)**: Held intentionally pending approval; uses `CHANGE_SET_REPLACE` + `CHANGE_SET_EXECUTE` on `campuspulse-prod` with `Canary10Percent5Minutes`.
