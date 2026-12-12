@@ -12,24 +12,74 @@ $ClientId = ($Outputs | Where-Object { $_.OutputKey -eq "UserPoolClientId" }).Ou
 
 $AdminEmail = Read-Host "Enter Cognito Admin Email"
 $SecPass = Read-Host "Enter Cognito Admin Password" -AsSecureString
-$Bstr = [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($SecPass)
-$PlainPass = [System.Runtime.InteropServices.Marshal]::PtrToStringAuto($Bstr)
-[System.Runtime.InteropServices.Marshal]::ZeroFreeBSTR($Bstr)
 
 Write-Host "`n=== 1. Authenticating Admin via Cognito (USER_PASSWORD_AUTH) ===" -ForegroundColor Cyan
-$AuthParams = @{ USERNAME = $AdminEmail; PASSWORD = $PlainPass } | ConvertTo-Json -Compress
+$AuthParamsFile = Join-Path ([System.IO.Path]::GetTempPath()) ("campuspulse-auth-" + [guid]::NewGuid().ToString("N") + ".json")
+$Bstr = [System.IntPtr]::Zero
 $PlainPass = $null
-$AuthJson = aws cognito-idp initiate-auth `
-  --auth-flow USER_PASSWORD_AUTH `
-  --client-id $ClientId `
-  --auth-parameters $AuthParams `
-  --region $Region `
-  --output json | ConvertFrom-Json
+$AuthHashtable = $null
+$AuthJsonPayload = $null
+$AuthRaw = $null
+
+try {
+  $Bstr = [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($SecPass)
+  $PlainPass = [System.Runtime.InteropServices.Marshal]::PtrToStringAuto($Bstr)
+  $AuthHashtable = @{
+    USERNAME = $AdminEmail
+    PASSWORD = $PlainPass
+  }
+  $AuthJsonPayload = $AuthHashtable | ConvertTo-Json -Compress
+  $Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+  [System.IO.File]::WriteAllText($AuthParamsFile, $AuthJsonPayload, $Utf8NoBom)
+}
+finally {
+  if ($Bstr -ne [System.IntPtr]::Zero) {
+    [System.Runtime.InteropServices.Marshal]::ZeroFreeBSTR($Bstr)
+    $Bstr = [System.IntPtr]::Zero
+  }
+  $PlainPass = $null
+  $AuthHashtable = $null
+  $AuthJsonPayload = $null
+}
+
+try {
+  $PrevErrPref = $ErrorActionPreference
+  $ErrorActionPreference = "Continue"
+  $AuthRaw = aws cognito-idp initiate-auth `
+    --auth-flow USER_PASSWORD_AUTH `
+    --client-id $ClientId `
+    --auth-parameters ("file://" + $AuthParamsFile) `
+    --region $Region `
+    --output json 2>&1
+  $CliExit = $LASTEXITCODE
+  $ErrorActionPreference = $PrevErrPref
+
+  if ($CliExit -ne 0) {
+    $SafeMsg = ($AuthRaw | Out-String) -replace "`r?`n", " "
+    if ($SafeMsg -match "\(([^)]+Exception)\)") {
+      throw "Cognito authentication failed ($($Matches[1])). Verify your Admin email, password, and Cognito user status."
+    }
+    throw "Cognito authentication failed (exit code $CliExit). Verify your Admin email and password."
+  }
+  $AuthJson = $AuthRaw | ConvertFrom-Json
+}
+finally {
+  if (Test-Path -LiteralPath $AuthParamsFile) {
+    [System.IO.File]::WriteAllText($AuthParamsFile, "")
+    Remove-Item -LiteralPath $AuthParamsFile -Force -ErrorAction SilentlyContinue
+  }
+  $AuthRaw = $null
+}
+
+if ($AuthJson.ChallengeName) {
+  throw "Cognito returned auth challenge '$($AuthJson.ChallengeName)'. Complete password change at https://main.daho2asq5lw8c.amplifyapp.com/admin/login first."
+}
 
 $IdToken = $AuthJson.AuthenticationResult.IdToken
 if (-not $IdToken) {
   throw "Failed to obtain Cognito IdToken"
 }
+$AuthJson = $null
 $Headers = @{ Authorization = "Bearer $IdToken"; "Content-Type" = "application/json" }
 Write-Host "Cognito Admin sign-in succeeded (JWT obtained in-memory; not logged)." -ForegroundColor Green
 
