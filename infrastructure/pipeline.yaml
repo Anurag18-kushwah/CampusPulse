@@ -22,7 +22,13 @@ Parameters:
 
   CodeConnectionArn:
     Type: String
-    Description: ARN of the authorized AWS CodeConnections GitHub connection
+    Default: ""
+    Description: Legacy CodeConnections GitHub connection ARN (retained for backward compatibility)
+
+  SourceObjectKey:
+    Type: String
+    Default: source/CampusPulse.zip
+    Description: S3 object key uploaded by GitHub Actions to trigger CodePipeline
 
   ApprovalNotificationEmail:
     Type: String
@@ -56,11 +62,97 @@ Resources:
         ServerSideEncryptionConfiguration:
           - ServerSideEncryptionByDefault:
               SSEAlgorithm: AES256
+      VersioningConfiguration:
+        Status: Enabled
+      NotificationConfiguration:
+        EventBridgeConfiguration:
+          EventBridgeEnabled: true
       LifecycleConfiguration:
         Rules:
           - Id: ExpireOldArtifacts
             Status: Enabled
             ExpirationInDays: 30
+            NoncurrentVersionExpiration:
+              NoncurrentDays: 30
+
+  GitHubOIDCProvider:
+    Type: AWS::IAM::OIDCProvider
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList:
+        - sts.amazonaws.com
+      ThumbprintList:
+        - 6938fd4d98bab03faadb97b34396831e3780aea1
+        - 1c58a3a8518e8759bf075b76b750d4f2df264fcd
+
+  GitHubActionsSourceRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: CampusPulse-GitHubActions-SourceRole
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !Ref GitHubOIDCProvider
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                token.actions.githubusercontent.com:sub: !Sub repo:${GitHubOwner}/${GitHubRepo}:ref:refs/heads/${GitHubBranch}
+      Policies:
+        - PolicyName: CampusPulseS3SourceUploadPolicy
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - s3:PutObject
+                Resource: !Sub arn:aws:s3:::${PipelineArtifactsBucket}/${SourceObjectKey}
+
+  EventBridgeCodePipelineRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: CampusPulse-EventBridge-PipelineTrigger-Role
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: events.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: StartCampusPulsePipeline
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: codepipeline:StartPipelineExecution
+                Resource: !Sub arn:aws:codepipeline:${AWS::Region}:${AWS::AccountId}:${CampusPulsePipeline}
+
+  S3SourcePipelineTriggerRule:
+    Type: AWS::Events::Rule
+    DependsOn: PipelineArtifactsBucket
+    Properties:
+      Name: CampusPulse-S3Source-PipelineTrigger
+      Description: Triggers CampusPulse-CICD-Pipeline when GitHub Actions uploads source/CampusPulse.zip
+      State: ENABLED
+      EventPattern:
+        source:
+          - aws.s3
+        detail-type:
+          - Object Created
+        detail:
+          bucket:
+            name:
+              - !Ref PipelineArtifactsBucket
+          object:
+            key:
+              - !Ref SourceObjectKey
+      Targets:
+        - Id: StartCampusPulsePipeline
+          Arn: !Sub arn:aws:codepipeline:${AWS::Region}:${AWS::AccountId}:${CampusPulsePipeline}
+          RoleArn: !GetAtt EventBridgeCodePipelineRole.Arn
 
   PipelineApprovalTopic:
     Type: AWS::SNS::Topic
@@ -168,17 +260,16 @@ Resources:
       Stages:
         - Name: Source
           Actions:
-            - Name: GitHubSource
+            - Name: S3Source
               ActionTypeId:
                 Category: Source
                 Owner: AWS
-                Provider: CodeStarSourceConnection
+                Provider: S3
                 Version: "1"
               Configuration:
-                ConnectionArn: !Ref CodeConnectionArn
-                FullRepositoryId: !Sub ${GitHubOwner}/${GitHubRepo}
-                BranchName: !Ref GitHubBranch
-                OutputArtifactFormat: CODE_ZIP
+                S3Bucket: !Ref PipelineArtifactsBucket
+                S3ObjectKey: !Ref SourceObjectKey
+                PollForSourceChanges: "false"
               OutputArtifacts:
                 - Name: SourceArtifact
 
@@ -277,5 +368,8 @@ Outputs:
   ArtifactsBucketName:
     Description: S3 Bucket for Pipeline and SAM Artifacts
     Value: !Ref PipelineArtifactsBucket
+  GitHubActionsRoleArn:
+    Description: OIDC IAM Role ARN for GitHub Actions S3 source upload
+    Value: !GetAtt GitHubActionsSourceRole.Arn
 
 

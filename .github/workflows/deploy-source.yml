@@ -1,0 +1,87 @@
+name: Deploy Source Artifact to AWS S3
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  AWS_REGION: us-east-1
+  S3_BUCKET: campuspulse-pipeline-artifacts-723237626872-us-east-1
+  S3_KEY: source/CampusPulse.zip
+  AWS_ROLE_ARN: arn:aws:iam::723237626872:role/CampusPulse-GitHubActions-SourceRole
+
+jobs:
+  package-and-upload:
+    name: Package Repository & Upload to S3
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Package clean source archive
+        run: |
+          set -euo pipefail
+          rm -f /tmp/CampusPulse.zip
+          zip -r /tmp/CampusPulse.zip . \
+            -x ".git/*" \
+            -x ".github/*" \
+            -x "node_modules/*" \
+            -x "*/node_modules/*" \
+            -x ".aws-sam/*" \
+            -x "*/.aws-sam/*" \
+            -x "frontend/dist/*" \
+            -x ".env" \
+            -x ".env.local" \
+            -x ".env.development" \
+            -x ".env.production" \
+            -x "frontend/.env" \
+            -x "frontend/.env.local" \
+            -x "frontend/.env.development" \
+            -x "frontend/.env.production" \
+            -x "*.log" \
+            -x "*.pem" \
+            -x "*.key" \
+            -x "*.pfx"
+
+          test -s /tmp/CampusPulse.zip
+          unzip -t /tmp/CampusPulse.zip >/dev/null
+
+          # Verify required CodeBuild / SAM files are included
+          for required in \
+            "buildspec.yml" \
+            "buildspec-integration-test.yml" \
+            "buildspec-deploy-frontend.yml" \
+            "backend/package.json" \
+            "backend/package-lock.json" \
+            "frontend/package.json" \
+            "frontend/package-lock.json" \
+            "frontend/.env.example" \
+            "infrastructure/template-backend.yaml" \
+            "infrastructure/template.yaml" \
+            "infrastructure/params/dev-pipeline.json"; do
+            unzip -l /tmp/CampusPulse.zip "$required" >/dev/null
+          done
+
+          ls -lh /tmp/CampusPulse.zip
+
+      - name: Configure AWS credentials via GitHub OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ env.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Upload source archive to S3
+        run: |
+          set -euo pipefail
+          aws s3api put-object \
+            --bucket "${S3_BUCKET}" \
+            --key "${S3_KEY}" \
+            --body /tmp/CampusPulse.zip \
+            --server-side-encryption AES256 \
+            --output json
