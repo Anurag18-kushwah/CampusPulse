@@ -102,6 +102,8 @@ Resources:
                 token.actions.githubusercontent.com:sub:
                   - !Sub repo:${GitHubOwner}/${GitHubRepo}:ref:refs/heads/${GitHubBranch}
                   - !Sub repo:${GitHubOwner}@191970849/${GitHubRepo}@1493717268:ref:refs/heads/${GitHubBranch}
+                  - !Sub repo:${GitHubOwner}/${GitHubRepo}:environment:production
+                  - !Sub repo:${GitHubOwner}@191970849/${GitHubRepo}@1493717268:environment:production
       Policies:
         - PolicyName: CampusPulseS3SourceUploadPolicy
           PolicyDocument:
@@ -109,8 +111,80 @@ Resources:
             Statement:
               - Effect: Allow
                 Action:
+                  - s3:ListBucket
+                  - s3:GetBucketLocation
+                Resource: !Sub arn:aws:s3:::${PipelineArtifactsBucket}
+              - Effect: Allow
+                Action:
                   - s3:PutObject
-                Resource: !Sub arn:aws:s3:::${PipelineArtifactsBucket}/${SourceObjectKey}
+                  - s3:GetObject
+                Resource:
+                  - !Sub arn:aws:s3:::${PipelineArtifactsBucket}/${SourceObjectKey}
+                  - !Sub arn:aws:s3:::${PipelineArtifactsBucket}/sam-artifacts/*
+        - PolicyName: CampusPulseGitHubActionsCICDDeployPolicy
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - cloudformation:ValidateTemplate
+                  - cloudformation:GetTemplateSummary
+                Resource: "*"
+              - Effect: Allow
+                Action:
+                  - cloudformation:CreateChangeSet
+                Resource: !Sub arn:aws:cloudformation:${AWS::Region}:aws:transform/Serverless-2016-10-31
+              - Effect: Allow
+                Action:
+                  - cloudformation:CreateChangeSet
+                  - cloudformation:DescribeChangeSet
+                  - cloudformation:ExecuteChangeSet
+                  - cloudformation:DeleteChangeSet
+                  - cloudformation:DescribeStacks
+                  - cloudformation:DescribeStackEvents
+                  - cloudformation:DescribeStackResources
+                  - cloudformation:GetTemplate
+                  - cloudformation:ListStackResources
+                Resource:
+                  - !Sub arn:aws:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/campuspulse-dev/*
+                  - !Sub arn:aws:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/campuspulse-prod/*
+              - Effect: Allow
+                Action: iam:PassRole
+                Resource: !Sub arn:aws:iam::${AWS::AccountId}:role/CampusPulse-CloudFormation-DeployRole
+                Condition:
+                  StringEquals:
+                    iam:PassedToService: cloudformation.amazonaws.com
+              - Effect: Allow
+                Action:
+                  - amplify:GetApp
+                  - amplify:GetBranch
+                  - amplify:CreateDeployment
+                  - amplify:StartDeployment
+                  - amplify:GetJob
+                Resource:
+                  - !Sub arn:aws:amplify:${AWS::Region}:${AWS::AccountId}:apps/${DevAmplifyAppId}
+                  - !Sub arn:aws:amplify:${AWS::Region}:${AWS::AccountId}:apps/${DevAmplifyAppId}/*
+              - Effect: Allow
+                Action:
+                  - lambda:GetFunction
+                  - lambda:GetFunctionConfiguration
+                  - lambda:PublishVersion
+                  - lambda:ListVersionsByFunction
+                  - lambda:GetAlias
+                  - lambda:UpdateAlias
+                  - lambda:InvokeFunction
+                Resource:
+                  - !Sub arn:aws:lambda:${AWS::Region}:${AWS::AccountId}:function:CampusPulse-*-dev
+                  - !Sub arn:aws:lambda:${AWS::Region}:${AWS::AccountId}:function:CampusPulse-*-dev:*
+              - Effect: Allow
+                Action:
+                  - cloudwatch:DescribeAlarms
+                  - cloudwatch:SetAlarmState
+                Resource: !Sub arn:aws:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:CampusPulse-*
+              - Effect: Allow
+                Action:
+                  - cloudwatch:GetMetricStatistics
+                Resource: "*"
 
   EventBridgeCodePipelineRole:
     Type: AWS::IAM::Role

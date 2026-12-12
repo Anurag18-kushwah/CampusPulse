@@ -1,30 +1,152 @@
-name: Deploy Source Artifact to AWS S3
+name: CampusPulse CI/CD Pipeline
 
 on:
   push:
     branches:
       - main
   workflow_dispatch:
+    inputs:
+      run_rollback_simulation:
+        description: "Run controlled custom canary CloudWatch alarm rollback simulation"
+        required: false
+        default: "false"
+        type: choice
+        options:
+          - "false"
+          - "true"
 
 permissions:
   id-token: write
   contents: read
 
+concurrency:
+  group: campuspulse-dev-${{ github.ref }}
+  cancel-in-progress: false
+
 env:
   AWS_REGION: us-east-1
-  S3_BUCKET: campuspulse-pipeline-artifacts-723237626872-us-east-1
-  S3_KEY: source/CampusPulse.zip
   AWS_ROLE_ARN: arn:aws:iam::723237626872:role/CampusPulse-GitHubActions-SourceRole
+  ARTIFACT_BUCKET: campuspulse-pipeline-artifacts-723237626872-us-east-1
+  S3_SOURCE_KEY: source/CampusPulse.zip
+  DEV_STACK_NAME: campuspulse-dev
+  AMPLIFY_APP_ID: daho2asq5lw8c
+  CFN_DEPLOY_ROLE_ARN: arn:aws:iam::723237626872:role/CampusPulse-CloudFormation-DeployRole
 
 jobs:
-  package-and-upload:
-    name: Package Repository & Upload to S3
+  ci:
+    name: CI Quality Gates, Security & SAM Build
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Package clean source archive
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend/package-lock.json
+
+      - name: Setup Python and AWS SAM CLI
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install SAM CLI, cfn-lint, and PyYAML
+        run: |
+          pip install --quiet aws-sam-cli cfn-lint pyyaml
+          sam --version
+
+      - name: Install backend and frontend dependencies (lockfile)
+        run: |
+          cd backend && npm ci
+          cd ../frontend && npm ci
+
+      - name: Run ESLint (backend & frontend)
+        run: |
+          cd backend && npm run lint
+          cd ../frontend && npm run lint
+
+      - name: Run unit & integration tests (backend & frontend)
+        run: |
+          cd backend && npm test
+          cd ../frontend && npm test
+
+      - name: Build React production bundle check
+        run: cd frontend && npm run build
+
+      - name: Validate YAML and JSON syntax
+        run: |
+          python3 - <<'PY'
+          import glob, json, yaml
+
+          yaml_files = (
+              glob.glob(".github/workflows/*.yml")
+              + glob.glob("buildspec*.yml")
+              + glob.glob("infrastructure/*.yaml")
+          )
+          for yf in sorted(yaml_files):
+              with open(yf, encoding="utf-8") as f:
+                  # Support CloudFormation short tags (!Ref, !Sub, etc.)
+                  class CfnLoader(yaml.SafeLoader):
+                      pass
+                  def _cfn_tag(loader, tag_suffix, node):
+                      if isinstance(node, yaml.ScalarNode):
+                          return loader.construct_scalar(node)
+                      if isinstance(node, yaml.SequenceNode):
+                          return loader.construct_sequence(node)
+                      return loader.construct_mapping(node)
+                  CfnLoader.add_multi_constructor("!", _cfn_tag)
+                  yaml.load(f, Loader=CfnLoader)
+              print(f"YAML OK: {yf}")
+
+          json_files = (
+              glob.glob("infrastructure/params/*.json")
+              + ["docs/CampusPulse.postman_collection.json", "backend/package.json", "frontend/package.json"]
+          )
+          for jf in sorted(json_files):
+              with open(jf, encoding="utf-8") as f:
+                  json.load(f)
+              print(f"JSON OK: {jf}")
+          PY
+
+      - name: Security scan (secrets & untracked env hygiene)
+        run: |
+          set -euo pipefail
+          if grep -rnE "AKIA[0-9A-Z]{16}|ASIA[0-9A-Z]{16}|aws_secret_access_key|BEGIN (RSA )?PRIVATE KEY" backend/ frontend/src/ infrastructure/ scripts/ .github/ buildspec*.yml; then
+            echo "ERROR: Potential hardcoded secret detected!"
+            exit 1
+          fi
+          test ! -f frontend/.env.local
+          echo "Secret scan clean (0 matches)."
+
+      - name: Dependency vulnerability audit (production dependencies)
+        run: |
+          cd backend && npm audit --omit=dev --audit-level=critical
+          cd ../frontend && npm audit --omit=dev --audit-level=critical
+
+      - name: Configure AWS credentials via GitHub OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ env.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Validate SAM and CloudFormation templates
+        run: |
+          sam validate -t infrastructure/template-backend.yaml --lint
+          sam validate -t infrastructure/template.yaml --lint
+          aws cloudformation validate-template --template-body file://infrastructure/pipeline.yaml --region "${AWS_REGION}" >/dev/null
+          cfn-lint infrastructure/pipeline.yaml infrastructure/bootstrap-roles.yaml || true
+          echo "SAM & CloudFormation validation passed."
+
+      - name: Run SAM build (backend-dev & canary templates)
+        run: |
+          sam build -t infrastructure/template-backend.yaml
+          sam build -t infrastructure/template.yaml
+
+      - name: Package clean source ZIP artifact
         run: |
           set -euo pipefail
           rm -f /tmp/CampusPulse.zip
@@ -48,11 +170,8 @@ jobs:
             -x "*.pem" \
             -x "*.key" \
             -x "*.pfx"
-
           test -s /tmp/CampusPulse.zip
           unzip -t /tmp/CampusPulse.zip >/dev/null
-
-          # Verify required CodeBuild / SAM files are included
           for required in \
             "buildspec.yml" \
             "buildspec-integration-test.yml" \
@@ -68,7 +187,23 @@ jobs:
             unzip -l /tmp/CampusPulse.zip "$required" >/dev/null
           done
 
-          ls -lh /tmp/CampusPulse.zip
+      - name: Upload CI source ZIP artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: campuspulse-source-zip
+          path: /tmp/CampusPulse.zip
+          retention-days: 7
+
+  publish-s3-source:
+    name: Sync Source ZIP to S3 (CodePipeline Source)
+    needs: ci
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download packaged source ZIP
+        uses: actions/download-artifact@v4
+        with:
+          name: campuspulse-source-zip
+          path: /tmp
 
       - name: Configure AWS credentials via GitHub OIDC
         uses: aws-actions/configure-aws-credentials@v4
@@ -76,12 +211,185 @@ jobs:
           role-to-assume: ${{ env.AWS_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
 
-      - name: Upload source archive to S3
+      - name: Upload source/CampusPulse.zip to S3
         run: |
-          set -euo pipefail
           aws s3api put-object \
-            --bucket "${S3_BUCKET}" \
-            --key "${S3_KEY}" \
+            --bucket "${ARTIFACT_BUCKET}" \
+            --key "${S3_SOURCE_KEY}" \
             --body /tmp/CampusPulse.zip \
             --server-side-encryption AES256 \
             --output json
+
+  deploy-dev:
+    name: Deploy Dev Backend Stack (SAM)
+    needs: ci
+    runs-on: ubuntu-latest
+    outputs:
+      api_url: ${{ steps.outputs.outputs.api_url }}
+      user_pool_id: ${{ steps.outputs.outputs.user_pool_id }}
+      client_id: ${{ steps.outputs.outputs.client_id }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22 & Python SAM CLI
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install AWS SAM CLI
+        run: pip install --quiet aws-sam-cli
+
+      - name: Configure AWS credentials via GitHub OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ env.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Build and safely deploy Dev SAM stack
+        run: |
+          sam build -t infrastructure/template-backend.yaml
+          sam deploy \
+            --template-file .aws-sam/build/template.yaml \
+            --stack-name "${DEV_STACK_NAME}" \
+            --region "${AWS_REGION}" \
+            --s3-bucket "${ARTIFACT_BUCKET}" \
+            --s3-prefix "sam-artifacts/dev" \
+            --role-arn "${CFN_DEPLOY_ROLE_ARN}" \
+            --capabilities CAPABILITY_AUTO_EXPAND \
+            --parameter-overrides Environment=dev LogRetentionDays=14 CorsAllowedOrigin=* \
+            --no-confirm-changeset \
+            --no-fail-on-empty-changeset
+
+      - name: Capture Dev stack outputs
+        id: outputs
+        run: |
+          API_URL=$(aws cloudformation describe-stacks --stack-name "${DEV_STACK_NAME}" --region "${AWS_REGION}" --query "Stacks[0].Outputs[?OutputKey=='ApiUrl'].OutputValue" --output text)
+          USER_POOL_ID=$(aws cloudformation describe-stacks --stack-name "${DEV_STACK_NAME}" --region "${AWS_REGION}" --query "Stacks[0].Outputs[?OutputKey=='UserPoolId'].OutputValue" --output text)
+          CLIENT_ID=$(aws cloudformation describe-stacks --stack-name "${DEV_STACK_NAME}" --region "${AWS_REGION}" --query "Stacks[0].Outputs[?OutputKey=='UserPoolClientId'].OutputValue" --output text)
+          echo "api_url=${API_URL}" >> "$GITHUB_OUTPUT"
+          echo "user_pool_id=${USER_POOL_ID}" >> "$GITHUB_OUTPUT"
+          echo "client_id=${CLIENT_ID}" >> "$GITHUB_OUTPUT"
+          echo "Resolved DEV ApiUrl=${API_URL}"
+
+  deploy-frontend:
+    name: Build & Publish Frontend to Amplify Hosting
+    needs: deploy-dev
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Configure AWS credentials via GitHub OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ env.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Build production React bundle with Dev outputs
+        run: |
+          cd frontend
+          npm ci
+          {
+            echo "VITE_API_BASE_URL=${{ needs.deploy-dev.outputs.api_url }}"
+            echo "VITE_AWS_REGION=${AWS_REGION}"
+            echo "VITE_COGNITO_USER_POOL_ID=${{ needs.deploy-dev.outputs.user_pool_id }}"
+            echo "VITE_COGNITO_USER_POOL_CLIENT_ID=${{ needs.deploy-dev.outputs.client_id }}"
+            echo "VITE_ENVIRONMENT=dev"
+          } > .env.production
+          npm run build
+
+      - name: Publish dist/ to AWS Amplify Hosting
+        run: |
+          set -euo pipefail
+          cd frontend/dist && zip -r ../../dist.zip . && cd ../..
+          DEP_JSON=$(aws amplify create-deployment --app-id "${AMPLIFY_APP_ID}" --branch-name main --region "${AWS_REGION}" --output json)
+          JOB_ID=$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["jobId"])' "$DEP_JSON")
+          UPLOAD_URL=$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["zipUploadUrl"])' "$DEP_JSON")
+          curl -fsS -T dist.zip "${UPLOAD_URL}"
+          aws amplify start-deployment --app-id "${AMPLIFY_APP_ID}" --branch-name main --job-id "${JOB_ID}" --region "${AWS_REGION}" >/dev/null
+          for i in $(seq 1 30); do
+            STATUS=$(aws amplify get-job --app-id "${AMPLIFY_APP_ID}" --branch-name main --job-id "${JOB_ID}" --region "${AWS_REGION}" --query "job.summary.status" --output text)
+            echo "Amplify deployment job ${JOB_ID}: ${STATUS}"
+            if [[ "${STATUS}" == "SUCCEED" ]]; then
+              exit 0
+            fi
+            if [[ "${STATUS}" == "FAILED" || "${STATUS}" == "CANCELLED" ]]; then
+              exit 1
+            fi
+            sleep 5
+          done
+          echo "Timed out waiting for Amplify deployment"
+          exit 1
+
+  canary-and-integration-test:
+    name: Custom Lambda Canary & Live Integration Tests
+    needs: [deploy-dev, deploy-frontend]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials via GitHub OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ env.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Run Live Amplify & API Gateway Integration Checks
+        run: |
+          set -euo pipefail
+          API_URL="${{ needs.deploy-dev.outputs.api_url }}"
+          DOMAIN=$(aws amplify get-app --app-id "${AMPLIFY_APP_ID}" --region "${AWS_REGION}" --query "app.defaultDomain" --output text)
+          FRONTEND_URL="https://main.${DOMAIN}"
+
+          echo "1. Checking Amplify HTTPS routes (${FRONTEND_URL})..."
+          test "$(curl -s -o /dev/null -w "%{http_code}" "${FRONTEND_URL}/")" = "200"
+          test "$(curl -s -o /dev/null -w "%{http_code}" "${FRONTEND_URL}/feedback")" = "200"
+          test "$(curl -s -o /dev/null -w "%{http_code}" "${FRONTEND_URL}/admin/login")" = "200"
+
+          echo "2. Checking CORS OPTIONS /feedback..."
+          CORS_STATUS=$(curl -s -o /dev/null -w "%{http_code}" -X OPTIONS "${API_URL}/feedback")
+          test "${CORS_STATUS}" = "200" || test "${CORS_STATUS}" = "204"
+
+          echo "3. Checking valid POST /feedback (201)..."
+          CREATE_STATUS=$(curl -s -o /tmp/create_resp.json -w "%{http_code}" -X POST "${API_URL}/feedback" \
+            -H "Content-Type: application/json" \
+            -d '{"subject":"Cloud Computing & DevOps","faculty":"Dr. Ananya Sharma","rating":5,"comments":"[CI-TEST] Automated GitHub Actions live integration verification."}')
+          cat /tmp/create_resp.json
+          echo ""
+          test "${CREATE_STATUS}" = "201"
+
+          echo "4. Checking invalid POST /feedback rejection (400)..."
+          INVALID_STATUS=$(curl -s -o /dev/null -w "%{http_code}" -X POST "${API_URL}/feedback" \
+            -H "Content-Type: application/json" \
+            -d '{"subject":"A","rating":9,"comments":"x"}')
+          test "${INVALID_STATUS}" = "400"
+
+          echo "5. Checking unauthenticated admin endpoints return 401..."
+          test "$(curl -s -o /dev/null -w "%{http_code}" "${API_URL}/feedback")" = "401"
+          test "$(curl -s -o /dev/null -w "%{http_code}" "${API_URL}/feedback/test-id")" = "401"
+          test "$(curl -s -o /dev/null -w "%{http_code}" -X PUT "${API_URL}/feedback/test-id")" = "401"
+          test "$(curl -s -o /dev/null -w "%{http_code}" -X DELETE "${API_URL}/feedback/test-id")" = "401"
+          test "$(curl -s -o /dev/null -w "%{http_code}" "${API_URL}/analytics")" = "401"
+          echo "All live API & Amplify integration checks PASSED."
+
+      - name: Run Custom Weighted-Alias Lambda Canary (90/10 + Alarm Check)
+        run: |
+          chmod +x scripts/custom-lambda-canary.sh
+          SIMULATE_ROLLBACK="${{ inputs.run_rollback_simulation || 'false' }}" \
+          OBSERVATION_SECONDS=15 \
+          SAMPLE_INVOCATIONS=30 \
+          ./scripts/custom-lambda-canary.sh

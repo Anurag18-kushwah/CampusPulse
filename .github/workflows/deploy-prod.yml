@@ -1,0 +1,82 @@
+name: CampusPulse Production Deployment (Manual Approval Gate)
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_prod:
+        description: "Type DEPLOY_PROD to confirm production release"
+        required: true
+        type: string
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: campuspulse-prod
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: us-east-1
+  AWS_ROLE_ARN: arn:aws:iam::723237626872:role/CampusPulse-GitHubActions-SourceRole
+  ARTIFACT_BUCKET: campuspulse-pipeline-artifacts-723237626872-us-east-1
+  PROD_STACK_NAME: campuspulse-prod
+  CFN_DEPLOY_ROLE_ARN: arn:aws:iam::723237626872:role/CampusPulse-CloudFormation-DeployRole
+
+jobs:
+  deploy-prod:
+    name: Deploy Production (Requires GitHub Environment Approval)
+    runs-on: ubuntu-latest
+    environment: production
+    if: github.event.inputs.confirm_prod == 'DEPLOY_PROD'
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22 & Python SAM CLI
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install SAM CLI
+        run: pip install --quiet aws-sam-cli
+
+      - name: Configure AWS credentials via GitHub OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ env.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Validate and build Production SAM template
+        run: |
+          sam validate -t infrastructure/template-backend.yaml --lint
+          sam build -t infrastructure/template-backend.yaml
+
+      - name: Deploy Production SAM stack (with manual confirmation)
+        run: |
+          sam deploy \
+            --template-file .aws-sam/build/template.yaml \
+            --stack-name "${PROD_STACK_NAME}" \
+            --region "${AWS_REGION}" \
+            --s3-bucket "${ARTIFACT_BUCKET}" \
+            --s3-prefix "sam-artifacts/prod" \
+            --role-arn "${CFN_DEPLOY_ROLE_ARN}" \
+            --capabilities CAPABILITY_AUTO_EXPAND \
+            --parameter-overrides Environment=prod LogRetentionDays=30 CorsAllowedOrigin=* \
+            --no-confirm-changeset \
+            --no-fail-on-empty-changeset
+
+      - name: Run Custom Weighted-Alias Canary on Prod Analytics Lambda
+        run: |
+          chmod +x scripts/custom-lambda-canary.sh
+          FUNCTION_NAME="CampusPulse-GetAnalytics-prod" \
+          ALARM_NAMES="CampusPulse-GetAnalytics-Errors-prod CampusPulse-Api5XX-prod" \
+          PRIMARY_ALARM="CampusPulse-GetAnalytics-Errors-prod" \
+          OBSERVATION_SECONDS=30 \
+          SAMPLE_INVOCATIONS=20 \
+          ./scripts/custom-lambda-canary.sh

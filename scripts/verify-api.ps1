@@ -81,4 +81,18 @@ try {
   Write-Host "Confirmed HTTP 401 Unauthorized on unauthenticated GET /analytics." -ForegroundColor Green
 }
 
+Write-Host "6. Verifying unauthorized GET/PUT/DELETE /feedback/{id} return 401..." -ForegroundColor Cyan
+foreach ($Method in @("Get", "Put", "Delete")) {
+  try {
+    Invoke-RestMethod -Uri "$Base/feedback/test-verify-id" -Method $Method | Out-Null
+    throw "Expected 401 Unauthorized on $Method /feedback/{id}, but request succeeded!"
+  } catch {
+    $StatusCode = $_.Exception.Response.StatusCode.value__
+    if ($StatusCode -ne 401) {
+      throw "Expected HTTP 401 on $Method /feedback/{id}, got $StatusCode"
+    }
+    Write-Host "Confirmed HTTP 401 Unauthorized on unauthenticated $Method /feedback/{id}." -ForegroundColor Green
+  }
+}
+
 Write-Host "Integration smoke checks passed!" -ForegroundColor Green
