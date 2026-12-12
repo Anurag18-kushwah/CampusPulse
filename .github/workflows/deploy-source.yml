@@ -393,7 +393,19 @@ jobs:
             ALIAS_VER=$(aws lambda get-alias --function-name "CampusPulse-${fn}-dev" --name live --region "${AWS_REGION}" --query "FunctionVersion" --output text)
             echo "CampusPulse-${fn}-dev:live -> v${ALIAS_VER}"
           done
-          aws cloudwatch describe-alarms --alarm-name-prefix "CampusPulse-" --region "${AWS_REGION}" --query "MetricAlarms[].{Name:AlarmName,State:StateValue}" --output table
+          aws cloudwatch describe-alarms \
+            --alarm-names \
+              CampusPulse-CreateFeedback-Errors-dev \
+              CampusPulse-CreateFeedback-Duration-dev \
+              CampusPulse-GetFeedback-Errors-dev \
+              CampusPulse-UpdateFeedback-Errors-dev \
+              CampusPulse-DeleteFeedback-Errors-dev \
+              CampusPulse-GetAnalytics-Errors-dev \
+              CampusPulse-Api5XX-dev \
+              CampusPulse-Api4XX-dev \
+            --region "${AWS_REGION}" \
+            --query "MetricAlarms[].{Name:AlarmName,State:StateValue}" \
+            --output table
 
       - name: Run Custom Weighted-Alias Fallback Drill (Manual Dispatch Only)
         if: github.event_name == 'workflow_dispatch' && inputs.run_rollback_simulation == 'true'
