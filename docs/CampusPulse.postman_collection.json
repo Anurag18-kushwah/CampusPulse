@@ -178,6 +178,87 @@
               "path": ["analytics"]
             }
           }
+        },
+        {
+          "name": "Unauthorized Get Single Feedback - GET /feedback/test-id (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Unauthenticated GET /feedback/{id} returns 401', function () {",
+                  "    pm.response.to.have.status(401);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/feedback/test-id",
+              "host": ["{{baseUrl}}"],
+              "path": ["feedback", "test-id"]
+            }
+          }
+        },
+        {
+          "name": "Unauthorized Update Feedback - PUT /feedback/test-id (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Unauthenticated PUT /feedback/{id} returns 401', function () {",
+                  "    pm.response.to.have.status(401);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"rating\": 4\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/feedback/test-id",
+              "host": ["{{baseUrl}}"],
+              "path": ["feedback", "test-id"]
+            }
+          }
+        },
+        {
+          "name": "Unauthorized Delete Feedback - DELETE /feedback/test-id (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Unauthenticated DELETE /feedback/{id} returns 401', function () {",
+                  "    pm.response.to.have.status(401);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/feedback/test-id",
+              "host": ["{{baseUrl}}"],
+              "path": ["feedback", "test-id"]
+            }
+          }
         }
       ]
     },
@@ -221,6 +302,23 @@
         },
         {
           "name": "Filter Feedback by Subject GSI - GET /feedback?subject=...",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "const body = pm.response.json();",
+                  "pm.test('Returns items filtered by Subject GSI', function () {",
+                  "    pm.expect(body.items).to.be.an('array');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
           "request": {
             "method": "GET",
             "header": [
@@ -232,6 +330,40 @@
               "path": ["feedback"],
               "query": [
                 { "key": "subject", "value": "Cloud Computing & DevOps" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Filter Feedback by Faculty GSI - GET /feedback?faculty=...",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "const body = pm.response.json();",
+                  "pm.test('Returns items filtered by Faculty GSI', function () {",
+                  "    pm.expect(body.items).to.be.an('array');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{idToken}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/feedback?faculty=Dr.%20Ananya%20Sharma",
+              "host": ["{{baseUrl}}"],
+              "path": ["feedback"],
+              "query": [
+                { "key": "faculty", "value": "Dr. Ananya Sharma" }
               ]
             }
           }
@@ -332,6 +464,38 @@
           }
         },
         {
+          "name": "Reject Invalid Update Payload - PUT /feedback/{{feedbackId}} (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Invalid update payload returns 400', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{idToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"rating\": 99,\n  \"comments\": \"x\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/feedback/{{feedbackId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["feedback", "{{feedbackId}}"]
+            }
+          }
+        },
+        {
           "name": "Delete Feedback - DELETE /feedback/{{feedbackId}}",
           "event": [
             {
@@ -355,6 +519,60 @@
               "raw": "{{baseUrl}}/feedback/{{feedbackId}}",
               "host": ["{{baseUrl}}"],
               "path": ["feedback", "{{feedbackId}}"]
+            }
+          }
+        },
+        {
+          "name": "Get Non-Existent Feedback - GET /feedback/00000000-0000-0000-0000-000000000000 (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Non-existent feedback returns 404', function () {",
+                  "    pm.response.to.have.status(404);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{idToken}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/feedback/00000000-0000-0000-0000-000000000000",
+              "host": ["{{baseUrl}}"],
+              "path": ["feedback", "00000000-0000-0000-0000-000000000000"]
+            }
+          }
+        },
+        {
+          "name": "Delete Non-Existent Feedback - DELETE /feedback/00000000-0000-0000-0000-000000000000 (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Deleting non-existent feedback returns 404', function () {",
+                  "    pm.response.to.have.status(404);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{idToken}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/feedback/00000000-0000-0000-0000-000000000000",
+              "host": ["{{baseUrl}}"],
+              "path": ["feedback", "00000000-0000-0000-0000-000000000000"]
             }
           }
         }

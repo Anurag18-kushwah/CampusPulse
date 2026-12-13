@@ -1,0 +1,69 @@
+flowchart TB
+    subgraph Users["Public & Admin Users (HTTPS / TLS 1.2+)"]
+        Student["Student Browser"]
+        Admin["Admin Browser"]
+    end
+
+    subgraph Region["AWS Region: us-east-1 (Managed Multi-AZ Serverless — No Custom VPC Required)"]
+        subgraph EdgeAuth["Frontend Hosting & Identity"]
+            Amp["AWS Amplify Hosting (Managed Multi-AZ CDN)\nhttps://main.daho2asq5lw8c.amplifyapp.com"]
+            Cognito["Amazon Cognito User Pool\nus-east-1_ICVNRZevu + Admin Group"]
+        end
+
+        subgraph APILayer["API Layer (Regional Multi-AZ)"]
+            APIGW["Amazon API Gateway REST API\ndlrsvully7 (/dev) + CognitoAuthorizer"]
+        end
+
+        subgraph Compute["AWS Lambda (Managed Multi-AZ Firecracker MicroVMs, Node.js 22.x)"]
+            L1["CreateFeedback:live (v5)"]
+            L2["GetFeedback:live (v5)"]
+            L3["UpdateFeedback:live (v5)"]
+            L4["DeleteFeedback:live (v5)"]
+            L5["GetAnalytics:live (v7)"]
+        end
+
+        subgraph Canary["Traffic Shifting & Auto-Rollback"]
+            CD["AWS CodeDeploy\nCodeDeployDefault.LambdaCanary10Percent5Minutes\n(90% Stable / 10% Canary for 5 min)"]
+        end
+
+        subgraph Data["Persistence (Synchronous 3-AZ Replication)"]
+            DDB[("Amazon DynamoDB: CampusPulse-Feedback-dev\nKMS SSE + 3 GSIs:\nEntityCreatedAtIndex, SubjectCreatedAtIndex, FacultyCreatedAtIndex")]
+        end
+
+        subgraph Observability["Monitoring, Logging & Alerts"]
+            CW["Amazon CloudWatch\nDashboard CampusPulse-dev + 8 Metric Alarms\n5 Log Groups (14d) + X-Ray Tracing"]
+            SNS["Amazon SNS\nCampusPulse-Alerts-dev\n(Confirmed Email Subscription)"]
+        end
+
+        subgraph CICD["CodeBuild-Free AWS Deployment Pipeline"]
+            S3Art[("S3 Artifact Bucket (AES256 + Versioned)\ncampuspulse-pipeline-artifacts-723237626872-us-east-1\nsource/CampusPulse.zip + sam-artifacts/dev/*")]
+            CP["AWS CodePipeline: CampusPulse-CICD-Pipeline\n1. Source (S3Source)\n2. DeployDev (CloudFormation CREATE_UPDATE)"]
+            CFN["AWS CloudFormation / SAM\ncampuspulse-dev + Permissions Boundary"]
+        end
+    end
+
+    subgraph GitHub["GitHub Actions CI/CD (OIDC Passwordless Auth)"]
+        GHA["deploy-source.yml\nLint, Unit Tests, Secret Scan, npm audit,\nsam validate/build/package, S3 Upload,\nTrigger & Track CodePipeline, Live Integration Tests"]
+    end
+
+    Student -->|HTTPS SPA| Amp
+    Admin -->|HTTPS SPA| Amp
+    Admin -->|SRP Sign-In -> JWT| Cognito
+    Student -->|POST /feedback| APIGW
+    Admin -->|GET/PUT/DELETE + Bearer JWT| APIGW
+    APIGW -->|Validate JWT| Cognito
+    APIGW --> L1 & L2 & L3 & L4 & L5
+    L1 & L2 & L3 & L4 & L5 --> DDB
+    L1 & L2 & L3 & L4 & L5 --> CW
+    CW -->|ALARM_ACTIVE| CD
+    CD -->|90/10 Shift & Rollback| L1 & L2 & L3 & L4 & L5
+    CW -->|Alarm Notification| SNS
+    CD -->|Failure/Rollback Trigger| SNS
+
+    GHA -->|OIDC PutObject| S3Art
+    GHA -->|StartPipelineExecution| CP
+    S3Art -->|SourceArtifact| CP
+    CP -->|CREATE_UPDATE| CFN
+    CFN -->|Deploy & Canary| CD
+    GHA -->|Build & Publish SPA| Amp
+    GHA -->|Post-Deploy Smoke Checks| APIGW

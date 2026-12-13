@@ -1,50 +1,47 @@
 # CampusPulse — CI/CD & Native AWS CodeDeploy Canary Evidence
 
-**Audit Date:** `2026-12-12`  
+**Audit Date:** `2026-12-13`  
 **AWS Account:** `723237626872` | **Region:** `us-east-1` | **Environment:** `campuspulse-dev`
 
 ---
 
-## 1. CI/CD Architecture & End-to-End Flow
+## 1. CI/CD Architecture & End-to-End Flow (CodeBuild-Free)
 
 ```mermaid
 flowchart LR
     GH[GitHub Push to main] -->|OIDC sts:AssumeRoleWithWebIdentity| GHA[GitHub Actions Workflow<br/>deploy-source.yml]
-    GHA -->|1. Lint, 25 Tests, Secret Scan, npm audit| Gate{Quality Gates}
-    Gate -->|Pass| SAM[2. sam validate --lint & sam deploy<br/>template-backend.yaml]
-    SAM -->|New Lambda Version| CD[3. Native AWS CodeDeploy<br/>CodeDeployDefault.LambdaCanary10Percent5Minutes]
+    GHA -->|1. Lint, Tests, Secret Scan, npm audit| Gate{Quality Gates}
+    Gate -->|Pass| PKG[2. sam validate, sam build & sam package<br/>packaged-template.yaml + S3 ZIP]
+    PKG -->|Upload Clean ZIP| S3[(S3: source/CampusPulse.zip<br/>Versioned + AES256)]
+    GHA -->|3. StartPipelineExecution| CP[AWS CodePipeline<br/>CampusPulse-CICD-Pipeline]
+    CP -->|Stage 1: S3Source| CP1[Succeeded]
+    CP1 -->|Stage 2: DeployDev CFN CREATE_UPDATE| SAM[Deploy campuspulse-dev]
+    SAM -->|New Lambda Version| CD[4. Native AWS CodeDeploy<br/>CodeDeployDefault.LambdaCanary10Percent5Minutes]
     CD -->|90% Stable / 10% Canary for 5 min| CW{CloudWatch Alarms OK?}
     CW -->|Yes| Prom[Promote :live Alias to 100%]
     CW -->|ALARM| Roll[Auto-Rollback :live to Stable + SNS Alert]
-    SAM -->|Stack Outputs| Amp[4. Build React + Publish to AWS Amplify<br/>main.daho2asq5lw8c.amplifyapp.com]
-    Amp --> Int[5. Live Integration & Alias Checks]
-    GHA -->|Upload Clean ZIP| S3[(S3: source/CampusPulse.zip<br/>Versioned + AES256)]
-    S3 -->|Object Created| EB[EventBridge Trigger]
-    EB -->|StartPipelineExecution| CP[AWS CodePipeline<br/>CampusPulse-CICD-Pipeline]
-    CP -->|Stage 1: S3Source| CP1[Succeeded]
-    CP1 -->|Stage 2: BuildAndTest| CP2[Blocked: CodeBuild Quota L-9D07B6EF = 0.0]
+    SAM -->|Stack Outputs| Amp[5. Build React + Publish to AWS Amplify<br/>main.daho2asq5lw8c.amplifyapp.com]
+    Amp --> Int[6. Live Integration & Alias Checks]
 ```
 
 ---
 
 ## 2. CI/CD Verification Status
 
-### A. GitHub Actions (Primary Working CI/CD — OIDC)
+### A. GitHub Actions (CI Quality Gates, SAM Packaging & Pipeline Orchestrator)
 - **Authentication:** Passwordless GitHub OIDC (`https://token.actions.githubusercontent.com`) -> `CampusPulse-GitHubActions-SourceRole` (zero long-lived AWS keys).
-- **Verified End-to-End Run:** `48971090811` (`https://github.com/Anurag18-kushwah/CampusPulse/actions/runs/48971090811`) — all 5 jobs succeeded:
-  1. `CI Quality Gates, Security & SAM Build`
-  2. `Sync Source ZIP to S3 (CodePipeline Source)`
-  3. `Deploy Dev Backend Stack (SAM)`
-  4. `Build & Publish Frontend to Amplify Hosting`
-  5. `Custom Lambda Canary & Live Integration Tests`
-- **Updated Workflow (`.github/workflows/deploy-source.yml`):** Now deploys `campuspulse-dev` with `DeploymentPreferenceType=Canary10Percent5Minutes` (native AWS CodeDeploy) and verifies `:live` aliases + CloudWatch alarms, preserving `scripts/custom-lambda-canary.sh` as a `workflow_dispatch` fallback drill.
+- **Orchestration Design:** GitHub Actions runs ESLint, Vitest unit/integration tests, Vite production build check, secret scanning, `npm audit`, `sam validate --lint`, `sam build`, and `sam package`, uploads `source/CampusPulse.zip` (containing `packaged-template.yaml` and `infrastructure/params/dev-pipeline.json`) to S3, triggers **AWS CodePipeline (`CampusPulse-CICD-Pipeline`)**, waits for the exact `pipelineExecutionId`, publishes the React SPA to Amplify Hosting, and runs live integration + alias + alarm checks.
+- **Previous Full-Suite Run:** `48971090811` (`https://github.com/Anurag18-kushwah/CampusPulse/actions/runs/48971090811`) — all 5 jobs succeeded.
 
-### B. AWS CodePipeline & CodeBuild (`CampusPulse-CICD-Pipeline`)
-- **Stage 1 (`Source` — `S3Source`):** **PASS / Succeeded** in executions `2a03ded0-748a-4753-bece-bb24e6438dd5` and `b5728f0b-95b3-4f66-80a3-31898ebaa759` via `source/CampusPulse.zip` + EventBridge rule `CampusPulse-S3Source-PipelineTrigger`.
-- **Stage 2 (`BuildAndTest` — `CampusPulse-BuildAndTest`):** **BLOCKED** by AWS Service Quota:
-  - Verified on `2026-12-12`: `aws service-quotas get-service-quota --service-code codebuild --quota-code L-9D07B6EF --region us-east-1` -> `Concurrently running builds for Linux/Small environment = 0.0` (all CodeBuild compute concurrency quotas are `0.0`).
-  - Quota increase request (`DesiredValue: 2.0`, Request ID `5c38ed2c31b144e093e928db5f631c0bONLJBoLE`) is already submitted under AWS Support Case **`179709868000792`** (`Status: CASE_OPENED`).
-  - Downstream CodePipeline stages (`DeployDev`, `IntegrationTest`, `ProductionApproval`, `DeployProd`) await AWS Support approval of `L-9D07B6EF` (`0.0` -> `2`).
+### B. AWS CodePipeline (`CampusPulse-CICD-Pipeline` — Zero CodeBuild Actions)
+- **Pipeline Stages (Verified via `aws codepipeline get-pipeline`):**
+  1. `Source` (`S3Source` -> `SourceArtifact`)
+  2. `DeployDev` (`DeployDevStack` CloudFormation `CREATE_UPDATE` consuming `SourceArtifact::packaged-template.yaml` + `SourceArtifact::infrastructure/params/dev-pipeline.json`)
+- **Verified End-to-End Execution (`6a6336ac-54b3-47d9-a596-f2890bbd3887`):**
+  - Triggered by `CampusPulse-GitHubActions-SourceRole` via `StartPipelineExecution`
+  - `Source` (`S3Source`): **Succeeded**
+  - `DeployDev` (`DeployDevStack`): **Succeeded** (`Stack campuspulse-dev was updated.`)
+- **Historical CodeBuild Blocker Resolved:** AWS CodeBuild concurrency quota `L-9D07B6EF = 0.0` (Support Case `179709868000792`) previously blocked `BuildAndTest` with `AccountLimitExceededException`. Eliminating CodeBuild from `CampusPulse-CICD-Pipeline` resolved the blocker cleanly while keeping native AWS CodePipeline + CloudFormation + CodeDeploy active.
 
 ---
 
