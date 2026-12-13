@@ -3,7 +3,8 @@ param(
   [string]$ApiBaseUrl,
 
   [string]$FrontendUrl = "",
-  [string]$CloudFrontUrl = ""
+  [string]$CloudFrontUrl = "",
+  [switch]$ReadOnly
 )
 
 $ErrorActionPreference = "Stop"
@@ -12,12 +13,14 @@ $ResolvedFrontendUrl = if ($FrontendUrl) { $FrontendUrl } else { $CloudFrontUrl 
 
 if ($ResolvedFrontendUrl) {
   $FeBase = $ResolvedFrontendUrl.TrimEnd("/")
-  Write-Host "0. Testing HTTPS frontend ($FeBase)..." -ForegroundColor Cyan
-  $FeResp = Invoke-WebRequest -Uri "$FeBase/" -Method Get -UseBasicParsing
-  if ($FeResp.StatusCode -ne 200) {
-    throw "Expected Frontend HTTP 200, got $($FeResp.StatusCode)"
+  Write-Host "0. Testing HTTPS frontend SPA routes ($FeBase)..." -ForegroundColor Cyan
+  foreach ($Route in @("/", "/feedback", "/admin/login")) {
+    $FeResp = Invoke-WebRequest -Uri "$FeBase$Route" -Method Get -UseBasicParsing
+    if ($FeResp.StatusCode -ne 200) {
+      throw "Expected Frontend $Route HTTP 200, got $($FeResp.StatusCode)"
+    }
+    Write-Host "   GET $Route -> HTTP 200" -ForegroundColor Green
   }
-  Write-Host "Confirmed HTTPS frontend returned HTTP 200." -ForegroundColor Green
 }
 
 Write-Host "1. Testing CORS preflight OPTIONS /feedback..." -ForegroundColor Cyan
@@ -27,16 +30,20 @@ if ($CorsResp.StatusCode -ne 200 -and $CorsResp.StatusCode -ne 204) {
 }
 Write-Host "Confirmed OPTIONS /feedback returned HTTP $($CorsResp.StatusCode)." -ForegroundColor Green
 
-Write-Host "2. Testing public POST /feedback..." -ForegroundColor Cyan
-$Payload = @{
-  subject = "Cloud Computing & DevOps"
-  faculty = "Dr. Ananya Sharma"
-  rating = 5
-  comments = "Automated integration verification check."
-} | ConvertTo-Json
+if ($ReadOnly) {
+  Write-Host "2. Skipping write POST /feedback (-ReadOnly enabled)." -ForegroundColor Yellow
+} else {
+  Write-Host "2. Testing public POST /feedback..." -ForegroundColor Cyan
+  $Payload = @{
+    subject = "Cloud Computing & DevOps"
+    faculty = "Dr. Ananya Sharma"
+    rating = 5
+    comments = "Automated integration verification check."
+  } | ConvertTo-Json
 
-$CreateRes = Invoke-RestMethod -Uri "$Base/feedback" -Method Post -ContentType "application/json" -Body $Payload
-Write-Host "Created feedbackId: $($CreateRes.feedback.feedbackId)" -ForegroundColor Green
+  $CreateRes = Invoke-RestMethod -Uri "$Base/feedback" -Method Post -ContentType "application/json" -Body $Payload
+  Write-Host "Created feedbackId: $($CreateRes.feedback.feedbackId)" -ForegroundColor Green
+}
 
 Write-Host "3. Verifying invalid payload rejection (HTTP 400)..." -ForegroundColor Cyan
 $BadPayload = @{

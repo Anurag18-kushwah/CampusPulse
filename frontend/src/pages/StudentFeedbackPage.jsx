@@ -163,13 +163,14 @@ export default function StudentFeedbackPage() {
           {form.subject === "__other__" && (
             <input
               type="text"
+              aria-label="Custom subject or facility name"
               placeholder="Enter subject or facility name"
               value={form.customSubject}
               onChange={(e) => setForm((prev) => ({ ...prev, customSubject: e.target.value }))}
               className="mt-2 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
             />
           )}
-          {errors.subject && <p className="mt-1 text-xs font-medium text-rose-600">{errors.subject}</p>}
+          {errors.subject && <p role="alert" className="mt-1 text-xs font-medium text-rose-600">{errors.subject}</p>}
         </div>
 
         {/* Faculty */}
@@ -195,13 +196,14 @@ export default function StudentFeedbackPage() {
           {form.faculty === "__other__" && (
             <input
               type="text"
+              aria-label="Custom faculty or department name"
               placeholder="Enter faculty or department name"
               value={form.customFaculty}
               onChange={(e) => setForm((prev) => ({ ...prev, customFaculty: e.target.value }))}
               className="mt-2 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
             />
           )}
-          {errors.faculty && <p className="mt-1 text-xs font-medium text-rose-600">{errors.faculty}</p>}
+          {errors.faculty && <p role="alert" className="mt-1 text-xs font-medium text-rose-600">{errors.faculty}</p>}
         </div>
 
         {/* Rating */}
@@ -216,7 +218,7 @@ export default function StudentFeedbackPage() {
               size="lg"
             />
           </div>
-          {errors.rating && <p className="mt-1 text-xs font-medium text-rose-600">{errors.rating}</p>}
+          {errors.rating && <p role="alert" className="mt-1 text-xs font-medium text-rose-600">{errors.rating}</p>}
         </div>
 
         {/* Comments */}
@@ -231,13 +233,14 @@ export default function StudentFeedbackPage() {
             id="comments"
             rows={4}
             maxLength={1000}
+            aria-invalid={Boolean(errors.comments)}
             placeholder="Describe teaching clarity, lab resources, course pacing, or facility quality..."
             value={form.comments}
             onChange={(e) => setForm((prev) => ({ ...prev, comments: e.target.value }))}
             className="mt-1.5 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
           />
           {errors.comments && (
-            <p className="mt-1 text-xs font-medium text-rose-600">{errors.comments}</p>
+            <p role="alert" className="mt-1 text-xs font-medium text-rose-600">{errors.comments}</p>
           )}
         </div>
 

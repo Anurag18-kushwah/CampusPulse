@@ -173,6 +173,7 @@ export default function FeedbackManagementPage() {
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
+            aria-label="Search feedback by subject, faculty, or comment"
             placeholder="Search subject, faculty, or comment..."
             className="w-full rounded-xl border border-slate-300 py-2 pr-3 pl-9 text-sm focus:border-indigo-500 focus:outline-none"
           />
@@ -236,7 +237,7 @@ export default function FeedbackManagementPage() {
       </div>
 
       {error && (
-        <div className="flex items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
+        <div role="alert" className="flex items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
           <div className="flex items-center gap-2">
             <AlertCircle className="h-4 w-4 shrink-0" />
             <span>{error}</span>
@@ -294,6 +295,7 @@ export default function FeedbackManagementPage() {
                           onClick={() => setViewItem(item)}
                           className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
                           title="View details"
+                          aria-label={`View feedback for ${item.subject}`}
                         >
                           <Eye className="h-4 w-4" />
                         </button>
@@ -302,6 +304,7 @@ export default function FeedbackManagementPage() {
                           onClick={() => openEditModal(item)}
                           className="rounded-lg p-1.5 text-indigo-600 hover:bg-indigo-50"
                           title="Edit feedback"
+                          aria-label={`Edit feedback for ${item.subject}`}
                         >
                           <Pencil className="h-4 w-4" />
                         </button>
@@ -310,6 +313,7 @@ export default function FeedbackManagementPage() {
                           onClick={() => setDeleteTarget(item)}
                           className="rounded-lg p-1.5 text-rose-600 hover:bg-rose-50"
                           title="Delete feedback"
+                          aria-label={`Delete feedback for ${item.subject}`}
                         >
                           <Trash2 className="h-4 w-4" />
                         </button>
@@ -338,14 +342,20 @@ export default function FeedbackManagementPage() {
 
       {/* View Modal */}
       {viewItem && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="view-modal-title"
+        >
           <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h3 className="text-lg font-semibold text-slate-900">Feedback Details</h3>
+              <h3 id="view-modal-title" className="text-lg font-semibold text-slate-900">Feedback Details</h3>
               <button
                 type="button"
                 onClick={() => setViewItem(null)}
                 className="rounded-lg p-1 text-slate-400 hover:text-slate-700"
+                aria-label="Close feedback details modal"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -392,25 +402,32 @@ export default function FeedbackManagementPage() {
 
       {/* Edit Modal */}
       {editItem && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="edit-modal-title"
+        >
           <form
             onSubmit={handleSaveEdit}
             className="w-full max-w-lg space-y-4 rounded-2xl bg-white p-6 shadow-xl"
           >
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h3 className="text-lg font-semibold text-slate-900">Update Feedback</h3>
+              <h3 id="edit-modal-title" className="text-lg font-semibold text-slate-900">Update Feedback</h3>
               <button
                 type="button"
                 onClick={() => setEditItem(null)}
                 className="rounded-lg p-1 text-slate-400 hover:text-slate-700"
+                aria-label="Close edit feedback modal"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-600">Subject</label>
+              <label htmlFor="edit-subject" className="block text-xs font-semibold text-slate-600">Subject</label>
               <input
+                id="edit-subject"
                 type="text"
                 required
                 value={editForm.subject}
@@ -420,8 +437,9 @@ export default function FeedbackManagementPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-600">Faculty</label>
+              <label htmlFor="edit-faculty" className="block text-xs font-semibold text-slate-600">Faculty</label>
               <input
+                id="edit-faculty"
                 type="text"
                 required
                 value={editForm.faculty}
@@ -431,7 +449,7 @@ export default function FeedbackManagementPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-600">Rating</label>
+              <span className="block text-xs font-semibold text-slate-600">Rating</span>
               <div className="mt-1">
                 <StarRating
                   value={editForm.rating}
@@ -441,8 +459,9 @@ export default function FeedbackManagementPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-600">Comments</label>
+              <label htmlFor="edit-comments" className="block text-xs font-semibold text-slate-600">Comments</label>
               <textarea
+                id="edit-comments"
                 rows={3}
                 required
                 value={editForm.comments}

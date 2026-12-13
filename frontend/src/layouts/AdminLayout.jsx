@@ -123,6 +123,7 @@ export default function AdminLayout() {
             onClick={() => setSidebarOpen(true)}
             className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 lg:hidden"
             aria-label="Open sidebar"
+            aria-expanded={sidebarOpen}
           >
             <Menu className="h-5 w-5" />
           </button>

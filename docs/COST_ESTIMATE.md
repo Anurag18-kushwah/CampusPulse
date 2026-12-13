@@ -39,8 +39,9 @@ To reproduce this estimate in the **AWS Pricing Calculator** (`https://calculato
 
 ---
 
-## 2. Cost-Control Recommendations Implemented
+## 2. Active Billing Guardrail & Cost-Control Recommendations
 
+- **Active AWS Budget Alert (`CampusPulse-Monthly-Budget`):** Configured on `2026-12-13` (`BudgetLimit: $5.00 USD/month`, `ACTUAL > 80%` and `FORECASTED > 100%` email notifications; `$0.00` cost within AWS Budgets' 2-budget free allowance). Current AWS Budgets `CalculatedSpend.ActualSpend`: **`$0.00 USD`**. *(Note: `ce:GetCostAndUsage` is not enabled for the IAM user on this account; cost visibility is tracked via AWS Budgets + Billing Console.)*
 1. **No Custom VPC / NAT Gateway (`~$32.85/month` saved):** Serverless HTTPS integration avoids NAT Gateways (`~$0.045/hr`) and VPC Interface Endpoints (`~$7.20/mo` per AZ).
 2. **DynamoDB `PAY_PER_REQUEST`:** Zero fixed RCU/WCU charges during semester breaks while scaling instantaneously during peak feedback collection.
 3. **Bounded Retention:** `14`-day CloudWatch log retention in `dev` (`30` days in `prod`) and `30`-day S3 object + noncurrent-version expiration on `PipelineArtifactsBucket`.

@@ -3,7 +3,8 @@
 **Use Case:** `UC06 — Serverless REST API with Canary Releases`  
 **Live Frontend:** `https://main.daho2asq5lw8c.amplifyapp.com`  
 **Live API:** `https://dlrsvully7.execute-api.us-east-1.amazonaws.com/dev`  
-**GitHub Actions Evidence:** `https://github.com/Anurag18-kushwah/CampusPulse/actions/runs/48971090811`
+**GitHub Actions Evidence:** `https://github.com/Anurag18-kushwah/CampusPulse/actions/runs/49082814304` (`4/4` jobs passed)  
+**AWS CodePipeline Evidence:** `CampusPulse-CICD-Pipeline` execution `2c0ddd0e-26d2-491f-b57c-a2ceb1788637` (`Source` -> `DeployDev` `Succeeded`)
 
 ---
 
@@ -12,13 +13,13 @@
 - [ ] **Local Repo & Tests Ready:** Confirm clean git working tree and passing tests (`cd backend && npm test`, `cd frontend && npm test`).
 - [ ] **AWS CLI Authenticated:** Run `aws sts get-caller-identity --output json` and confirm account `723237626872` (`CampusPulse-Admin`).
 - [ ] **Admin Credentials Ready:** Verify you remember your Cognito Admin email & password for `us-east-1_ICVNRZevu` (do **not** write passwords into files or paste them into chat/commits).
-- [ ] **Optional SNS Email Confirmed (Recommended):** If showing live alarm notifications, subscribe your email to `arn:aws:sns:us-east-1:723237626872:CampusPulse-Alerts-dev` and click **Confirm subscription** in your inbox beforehand.
+- [x] **SNS Email Confirmed:** `CampusPulse-Alerts-dev` has confirmed email subscription (`ed60d85d-c6ea-48c3-b878-695f18110496`) and `CampusPulse-Monthly-Budget` (`$5.00/mo`) is active.
 - [ ] **Browser Tabs Pre-Opened:**
   1. Live Frontend: `https://main.daho2asq5lw8c.amplifyapp.com`
-  2. GitHub Actions Run `48971090811` (all 5 green jobs)
+  2. GitHub Actions Run `49082814304` (all 4 green jobs)
   3. AWS CloudWatch Dashboard: `CampusPulse-dev`
   4. AWS Lambda Console (`CampusPulse-GetAnalytics-dev` -> Aliases -> `live`)
-  5. AWS CodePipeline (`CampusPulse-CICD-Pipeline`) + AWS Support / Quota page (if asked about `L-9D07B6EF` Case `179709868000792`)
+  5. AWS CodePipeline (`CampusPulse-CICD-Pipeline`: `Source` -> `DeployDev`, zero CodeBuild)
   6. Postman with [`docs/CampusPulse.postman_collection.json`](CampusPulse.postman_collection.json) imported (optional)
 
 ---
@@ -41,10 +42,7 @@
 - *(If submitting a test record during the demo, delete that test record in Step 4 so real student data stays clean!)*
 
 ### Step 3: Security & Protected Admin Login (1.5 min)
-- In terminal, show unauthenticated `GET /feedback` and `GET /analytics` return `401`:
-  ```powershell
-  ./scripts/verify-api.ps1 -ApiBaseUrl "https://dlrsvully7.execute-api.us-east-1.amazonaws.com/dev" -FrontendUrl "https://main.daho2asq5lw8c.amplifyapp.com"
-  ```
+- Run `./scripts/post-deploy-verify.ps1 -ReadOnlySmoke` in PowerShell to display stack outputs, `:live` aliases, 8 `OK` alarms, confirmed SNS subscription, CodePipeline execution `2c0ddd0e-26d2-491f-b57c-a2ceb1788637`, AWS Budget `$0.00` spend, and read-only HTTPS/400/401 smoke checks without creating test rows.
 - Sign in on `https://main.daho2asq5lw8c.amplifyapp.com/admin/login` via Cognito SRP (`Admin` group).
 - Explain defense-in-depth: API Gateway `CognitoAuthorizer` (`401`) + Lambda `authorizeAdmin()` checking `cognito:groups` (`403` for non-admin).
 

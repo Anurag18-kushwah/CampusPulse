@@ -4,7 +4,8 @@ param(
 
   [string]$Region = "us-east-1",
   [string]$PipelineName = "CampusPulse-CICD-Pipeline",
-  [string]$AmplifyAppId = "daho2asq5lw8c"
+  [string]$AmplifyAppId = "daho2asq5lw8c",
+  [switch]$ReadOnlySmoke
 )
 
 $ErrorActionPreference = "Stop"
@@ -38,13 +39,17 @@ aws cloudwatch describe-alarms `
 $AlertsTopic = ($Outputs | Where-Object { $_.OutputKey -eq "AlertsTopicArn" }).OutputValue
 aws sns list-subscriptions-by-topic --topic-arn $AlertsTopic --region $Region --query "Subscriptions[].{Protocol:Protocol,Status:SubscriptionArn}" --output table
 
-Write-Host "=== 5. CodePipeline Latest Execution ($PipelineName) ===" -ForegroundColor Cyan
+Write-Host "=== 5. CodePipeline Latest Execution & Canary Config ($PipelineName) ===" -ForegroundColor Cyan
 aws codepipeline list-pipeline-executions --pipeline-name $PipelineName --max-items 2 --region $Region --output table
 aws codepipeline get-pipeline-state --name $PipelineName --region $Region --query "stageStates[].{Stage:stageName,Status:latestExecution.status}" --output table
+
+Write-Host "=== 6. AWS Budget Status ===" -ForegroundColor Cyan
+$AccountId = (aws sts get-caller-identity --query "Account" --output text)
+aws budgets describe-budgets --account-id $AccountId --region $Region --query "Budgets[].{Budget:BudgetName,Limit:BudgetLimit.Amount,Unit:BudgetLimit.Unit,ActualSpend:CalculatedSpend.ActualSpend.Amount}" --output table
 
 if ($AmplifyAppId) {
   $Domain = aws amplify get-app --app-id $AmplifyAppId --region $Region --query "app.defaultDomain" --output text
   $FrontendUrl = "https://main.$Domain"
-  Write-Host "=== 6. Live Smoke Checks ($FrontendUrl & $ApiUrl) ===" -ForegroundColor Cyan
-  & "$PSScriptRoot/verify-api.ps1" -ApiBaseUrl $ApiUrl -FrontendUrl $FrontendUrl
+  Write-Host "=== 7. Live Smoke Checks ($FrontendUrl & $ApiUrl) ===" -ForegroundColor Cyan
+  & "$PSScriptRoot/verify-api.ps1" -ApiBaseUrl $ApiUrl -FrontendUrl $FrontendUrl -ReadOnly:$ReadOnlySmoke
 }

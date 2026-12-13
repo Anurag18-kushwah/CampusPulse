@@ -21,6 +21,7 @@ if (-not $Execute) {
   Write-Host "  2. Delete Amplify App $AmplifyAppId"
   Write-Host "  3. Empty versioned S3 bucket $ArtifactBucket"
   Write-Host "  4. Delete CloudFormation stacks: campuspulse-pipeline -> campuspulse-dev -> campuspulse-iam-bootstrap"
+  Write-Host "  5. Delete AWS Budget CampusPulse-Monthly-Budget"
   exit 0
 }
 
@@ -55,5 +56,9 @@ foreach ($Stack in @("campuspulse-pipeline", "campuspulse-dev", "campuspulse-iam
   aws cloudformation delete-stack --stack-name $Stack --region $Region
   aws cloudformation wait stack-delete-complete --stack-name $Stack --region $Region
 }
+
+Write-Host "5. Removing AWS Budget CampusPulse-Monthly-Budget (if present)..." -ForegroundColor Cyan
+$AccountId = (aws sts get-caller-identity --query "Account" --output text)
+aws budgets delete-budget --account-id $AccountId --budget-name CampusPulse-Monthly-Budget --region $Region 2>$null
 
 Write-Host "Cleanup complete. Verify with: aws cloudformation list-stacks --stack-status-filter CREATE_COMPLETE UPDATE_COMPLETE --region $Region" -ForegroundColor Green
