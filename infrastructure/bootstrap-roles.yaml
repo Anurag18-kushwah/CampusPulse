@@ -642,13 +642,8 @@ Resources:
                 Resource: !Sub arn:aws:s3:::campuspulse-pipeline-artifacts-${AWS::AccountId}-${AWS::Region}/*
               - Effect: Allow
                 Action:
-                  - codebuild:BatchGetBuilds
-                  - codebuild:StartBuild
-                Resource:
-                  - !Sub arn:aws:codebuild:${AWS::Region}:${AWS::AccountId}:project/CampusPulse-BuildAndTest
-                  - !Sub arn:aws:codebuild:${AWS::Region}:${AWS::AccountId}:project/CampusPulse-DeployDevFrontend
-                  - !Sub arn:aws:codebuild:${AWS::Region}:${AWS::AccountId}:project/CampusPulse-IntegrationTest
-                  - !Sub arn:aws:codebuild:${AWS::Region}:${AWS::AccountId}:project/CampusPulse-DeployProdFrontend
+                  - cloudformation:CreateChangeSet
+                Resource: !Sub arn:aws:cloudformation:${AWS::Region}:aws:transform/Serverless-2016-10-31
               - Effect: Allow
                 Action:
                   - cloudformation:CreateChangeSet
@@ -657,6 +652,7 @@ Resources:
                   - cloudformation:DescribeChangeSet
                   - cloudformation:DescribeStacks
                   - cloudformation:ExecuteChangeSet
+                  - cloudformation:UpdateStack
                 Resource:
                   - !Sub arn:aws:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/campuspulse-dev/*
                   - !Sub arn:aws:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/campuspulse-prod/*

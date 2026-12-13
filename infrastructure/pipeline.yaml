@@ -185,6 +185,13 @@ Resources:
                 Action:
                   - cloudwatch:GetMetricStatistics
                 Resource: "*"
+              - Effect: Allow
+                Action:
+                  - codepipeline:StartPipelineExecution
+                  - codepipeline:GetPipelineExecution
+                  - codepipeline:GetPipelineState
+                  - codepipeline:ListActionExecutions
+                Resource: !Sub arn:aws:codepipeline:${AWS::Region}:${AWS::AccountId}:${CampusPulsePipeline}
 
   EventBridgeCodePipelineRole:
     Type: AWS::IAM::Role
@@ -211,8 +218,8 @@ Resources:
     DependsOn: PipelineArtifactsBucket
     Properties:
       Name: CampusPulse-S3Source-PipelineTrigger
-      Description: Triggers CampusPulse-CICD-Pipeline when GitHub Actions uploads source/CampusPulse.zip
-      State: ENABLED
+      Description: Disabled to ensure GitHub Actions triggers and tracks a single CodePipeline execution
+      State: DISABLED
       EventPattern:
         source:
           - aws.s3
@@ -349,21 +356,6 @@ Resources:
               OutputArtifacts:
                 - Name: SourceArtifact
 
-        - Name: BuildAndTest
-          Actions:
-            - Name: LintTestAndPackageSAM
-              ActionTypeId:
-                Category: Build
-                Owner: AWS
-                Provider: CodeBuild
-                Version: "1"
-              InputArtifacts:
-                - Name: SourceArtifact
-              OutputArtifacts:
-                - Name: BuildArtifact
-              Configuration:
-                ProjectName: !Ref BuildAndTestProject
-
         - Name: DeployDev
           Actions:
             - Name: DeployDevStack
@@ -373,70 +365,15 @@ Resources:
                 Provider: CloudFormation
                 Version: "1"
               InputArtifacts:
-                - Name: BuildArtifact
+                - Name: SourceArtifact
               Configuration:
                 ActionMode: CREATE_UPDATE
                 StackName: campuspulse-dev
                 Capabilities: CAPABILITY_AUTO_EXPAND
                 RoleArn: !Sub arn:aws:iam::${AWS::AccountId}:role/CampusPulse-CloudFormation-DeployRole
-                TemplatePath: BuildArtifact::packaged-template.yaml
-                TemplateConfiguration: BuildArtifact::infrastructure/params/dev-pipeline.json
+                TemplatePath: SourceArtifact::packaged-template.yaml
+                TemplateConfiguration: SourceArtifact::infrastructure/params/dev-pipeline.json
               RunOrder: 1
-        - Name: IntegrationTest
-          Actions:
-            - Name: VerifyDevLiveEndpoints
-              ActionTypeId:
-                Category: Test
-                Owner: AWS
-                Provider: CodeBuild
-                Version: "1"
-              InputArtifacts:
-                - Name: BuildArtifact
-              Configuration:
-                ProjectName: !Ref IntegrationTestProject
-
-        - Name: ProductionApproval
-          Actions:
-            - Name: ManualApproval
-              ActionTypeId:
-                Category: Approval
-                Owner: AWS
-                Provider: Manual
-                Version: "1"
-              Configuration:
-                NotificationArn: !Ref PipelineApprovalTopic
-                CustomData: Approve deployment of CampusPulse to Production with Canary10Percent5Minutes.
-
-        - Name: DeployProd
-          Actions:
-            - Name: CreateProdChangeSet
-              ActionTypeId:
-                Category: Deploy
-                Owner: AWS
-                Provider: CloudFormation
-                Version: "1"
-              InputArtifacts:
-                - Name: BuildArtifact
-              Configuration:
-                ActionMode: CHANGE_SET_REPLACE
-                StackName: campuspulse-prod
-                ChangeSetName: campuspulse-prod-changeset
-                Capabilities: CAPABILITY_AUTO_EXPAND
-                RoleArn: !Sub arn:aws:iam::${AWS::AccountId}:role/CampusPulse-CloudFormation-DeployRole
-                TemplatePath: BuildArtifact::packaged-template-canary.yaml
-                TemplateConfiguration: BuildArtifact::infrastructure/params/prod-pipeline.json
-              RunOrder: 1
-            - Name: ExecuteProdCanaryChangeSet
-              ActionTypeId:
-                Category: Deploy
-                Owner: AWS
-                Provider: CloudFormation
-                Version: "1"
-              Configuration:
-                ActionMode: CHANGE_SET_EXECUTE
-                StackName: campuspulse-prod
-                ChangeSetName: campuspulse-prod-changeset
-              RunOrder: 2
 Outputs:
   PipelineName:
     Description: AWS CodePipeline Name

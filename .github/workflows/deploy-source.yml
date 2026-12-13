@@ -29,6 +29,7 @@ env:
   ARTIFACT_BUCKET: campuspulse-pipeline-artifacts-723237626872-us-east-1
   S3_SOURCE_KEY: source/CampusPulse.zip
   DEV_STACK_NAME: campuspulse-dev
+  PIPELINE_NAME: CampusPulse-CICD-Pipeline
   AMPLIFY_APP_ID: daho2asq5lw8c
   CFN_DEPLOY_ROLE_ARN: arn:aws:iam::723237626872:role/CampusPulse-CloudFormation-DeployRole
 
@@ -141,12 +142,16 @@ jobs:
           cfn-lint infrastructure/pipeline.yaml infrastructure/bootstrap-roles.yaml || true
           echo "SAM & CloudFormation validation passed."
 
-      - name: Run SAM build (backend-dev & canary templates)
+      - name: Build and package Dev SAM template
         run: |
           sam build -t infrastructure/template-backend.yaml
-          sam build -t infrastructure/template.yaml
+          sam package \
+            --template-file .aws-sam/build/template.yaml \
+            --s3-bucket "${ARTIFACT_BUCKET}" \
+            --s3-prefix "sam-artifacts/dev" \
+            --output-template-file packaged-template.yaml
 
-      - name: Package clean source ZIP artifact
+      - name: Package deployment artifact ZIP
         run: |
           set -euo pipefail
           rm -f /tmp/CampusPulse.zip
@@ -173,33 +178,30 @@ jobs:
           test -s /tmp/CampusPulse.zip
           unzip -t /tmp/CampusPulse.zip >/dev/null
           for required in \
-            "buildspec.yml" \
-            "buildspec-integration-test.yml" \
-            "buildspec-deploy-frontend.yml" \
-            "backend/package.json" \
-            "backend/package-lock.json" \
-            "frontend/package.json" \
-            "frontend/package-lock.json" \
-            "frontend/.env.example" \
+            "packaged-template.yaml" \
             "infrastructure/template-backend.yaml" \
-            "infrastructure/template.yaml" \
             "infrastructure/params/dev-pipeline.json"; do
             unzip -l /tmp/CampusPulse.zip "$required" >/dev/null
           done
 
-      - name: Upload CI source ZIP artifact
+      - name: Upload CI deployment artifact ZIP
         uses: actions/upload-artifact@v4
         with:
           name: campuspulse-source-zip
           path: /tmp/CampusPulse.zip
           retention-days: 7
 
-  publish-s3-source:
-    name: Sync Source ZIP to S3 (CodePipeline Source)
+  deploy-dev:
+    name: Upload Artifact & Deploy Dev via CodePipeline
     needs: ci
     runs-on: ubuntu-latest
+    outputs:
+      api_url: ${{ steps.outputs.outputs.api_url }}
+      user_pool_id: ${{ steps.outputs.outputs.user_pool_id }}
+      client_id: ${{ steps.outputs.outputs.client_id }}
+      pipeline_execution_id: ${{ steps.pipeline.outputs.pipeline_execution_id }}
     steps:
-      - name: Download packaged source ZIP
+      - name: Download packaged deployment ZIP
         uses: actions/download-artifact@v4
         with:
           name: campuspulse-source-zip
@@ -220,51 +222,44 @@ jobs:
             --server-side-encryption AES256 \
             --output json
 
-  deploy-dev:
-    name: Deploy Dev Backend Stack (SAM)
-    needs: ci
-    runs-on: ubuntu-latest
-    outputs:
-      api_url: ${{ steps.outputs.outputs.api_url }}
-      user_pool_id: ${{ steps.outputs.outputs.user_pool_id }}
-      client_id: ${{ steps.outputs.outputs.client_id }}
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js 22 & Python SAM CLI
-        uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-
-      - name: Setup Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
-      - name: Install AWS SAM CLI
-        run: pip install --quiet aws-sam-cli
-
-      - name: Configure AWS credentials via GitHub OIDC
-        uses: aws-actions/configure-aws-credentials@v4
-        with:
-          role-to-assume: ${{ env.AWS_ROLE_ARN }}
-          aws-region: ${{ env.AWS_REGION }}
-
-      - name: Build and safely deploy Dev SAM stack (Native CodeDeploy Canary)
+      - name: Trigger CodePipeline and wait for exact execution
+        id: pipeline
         run: |
-          sam build -t infrastructure/template-backend.yaml
-          sam deploy \
-            --template-file .aws-sam/build/template.yaml \
-            --stack-name "${DEV_STACK_NAME}" \
+          set -euo pipefail
+          EXECUTION_ID=$(aws codepipeline start-pipeline-execution \
+            --name "${PIPELINE_NAME}" \
             --region "${AWS_REGION}" \
-            --s3-bucket "${ARTIFACT_BUCKET}" \
-            --s3-prefix "sam-artifacts/dev" \
-            --role-arn "${CFN_DEPLOY_ROLE_ARN}" \
-            --capabilities CAPABILITY_AUTO_EXPAND \
-            --parameter-overrides Environment=dev DeploymentPreferenceType=Canary10Percent5Minutes LogRetentionDays=14 CorsAllowedOrigin=* \
-            --no-confirm-changeset \
-            --no-fail-on-empty-changeset
+            --query "pipelineExecutionId" \
+            --output text)
+          echo "Triggered ${PIPELINE_NAME} execution: ${EXECUTION_ID}"
+          echo "pipeline_execution_id=${EXECUTION_ID}" >> "$GITHUB_OUTPUT"
+
+          for i in $(seq 1 100); do
+            EXEC_JSON=$(aws codepipeline get-pipeline-execution \
+              --pipeline-name "${PIPELINE_NAME}" \
+              --pipeline-execution-id "${EXECUTION_ID}" \
+              --region "${AWS_REGION}" \
+              --output json)
+            STATUS=$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["pipelineExecution"]["status"])' "$EXEC_JSON")
+            echo "[Attempt ${i}/100] Pipeline execution ${EXECUTION_ID} status: ${STATUS}"
+            if [[ "${STATUS}" == "Succeeded" ]]; then
+              echo "CodePipeline execution ${EXECUTION_ID} SUCCEEDED."
+              exit 0
+            fi
+            if [[ "${STATUS}" == "Failed" || "${STATUS}" == "Stopped" || "${STATUS}" == "Stopping" || "${STATUS}" == "Superseded" ]]; then
+              echo "CodePipeline execution ${EXECUTION_ID} ended with status: ${STATUS}"
+              aws codepipeline list-action-executions \
+                --pipeline-name "${PIPELINE_NAME}" \
+                --filter "pipelineExecutionId=${EXECUTION_ID}" \
+                --region "${AWS_REGION}" \
+                --query "actionExecutionDetails[].{Stage:stageName,Action:actionName,Status:status,Summary:output.executionResult.externalExecutionSummary}" \
+                --output table || true
+              exit 1
+            fi
+            sleep 15
+          done
+          echo "Timed out waiting for CodePipeline execution ${EXECUTION_ID}"
+          exit 1
 
       - name: Capture Dev stack outputs
         id: outputs
